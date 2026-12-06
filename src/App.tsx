@@ -1,0 +1,309 @@
+import { useEffect, useState } from 'react';
+import './styles.css';
+
+type DeptId = 'rrhh' | 'it' | 'atc' | 'log';
+type Status = 'pending' | 'approved' | 'rejected';
+
+type Dept = { id: DeptId; name: string; blurb: string; approver: string };
+type Incident = {
+  id: string;
+  title: string;
+  description: string;
+  system: string;
+  dept: DeptId | null;
+  alternative?: DeptId;
+  confidence: number;
+  procedure: string;
+  procedureVersion: string;
+  reason: string;
+  evidence: string[];
+  steps: string[];
+  proposal: string;
+  status: Status;
+  sla: string;
+  createdAt: number;
+};
+
+const DEPTS: Dept[] = [
+  { id: 'rrhh', name: 'RRHH', blurb: 'Nómina, altas, ausencias', approver: 'Marta Ruiz' },
+  { id: 'it', name: 'IT', blurb: 'Accesos, equipos, ERP', approver: 'Iván Castro' },
+  { id: 'atc', name: 'ATC', blurb: 'Clientes, devoluciones, SLA', approver: 'Lucía Torres' },
+  { id: 'log', name: 'Logística', blurb: 'Reparto, stock, transportistas', approver: 'Diego Salas' },
+];
+
+const SEED: Incident[] = [
+  {
+    id: 'inc_1', title: 'Marta Ruiz no puede entrar al ERP', system: 'ERP',
+    description: 'Marta cambió de puesto el lunes. El ERP sigue con el rol anterior y el acceso está bloqueado. RRHH confirma el cambio; IT debe ajustar el rol.',
+    dept: 'it', alternative: 'rrhh', confidence: 0.92, procedure: 'alta_cambio_puesto', procedureVersion: 'v3',
+    reason: 'El sistema de origen es ERP, la cola es de accesos y el disparador es un cambio de puesto con error de rol.',
+    evidence: ['ERP: rol actual “Administración”', 'RRHH: cambio a Analista de Compras confirmado', 'Sede 2: equipo pendiente de asignar'],
+    steps: ['Validar el cambio con RRHH.', 'Retirar el rol anterior.', 'Asignar el rol de Analista de Compras.', 'Confirmar acceso y registrar.'],
+    proposal: 'Actualizar el rol de Marta a Analista de Compras, retirar el acceso de Administración y asignarle el equipo de la sede 2. No se ejecuta hasta tu OK.',
+    status: 'pending', sla: '4 h', createdAt: Date.now() - 1000 * 60 * 42,
+  },
+  {
+    id: 'inc_2', title: 'Acceso VPN bloqueado', system: 'Red',
+    description: 'El token de VPN de Carlos Pérez ha caducado y no puede conectarse desde casa.',
+    dept: 'it', confidence: 0.88, procedure: 'renovar_vpn', procedureVersion: 'v2',
+    reason: 'Sistema de red, error de autenticación y usuario con token caducado.',
+    evidence: ['Token caducado hace 2 días', 'Ášltimo acceso correcto: viernes 18:10'],
+    steps: ['Verificar identidad.', 'Emitir token nuevo.', 'Registrar la emisión.'],
+    proposal: 'Emitir un token VPN nuevo para Carlos y registrar la entrega.', status: 'pending', sla: '2 h', createdAt: Date.now() - 1000 * 60 * 90,
+  },
+  {
+    id: 'inc_3', title: 'Equipo nuevo sin asignar', system: 'Inventario',
+    description: 'Hay un portátil en el almacén de IT sin usuario asignado desde hace 12 días.',
+    dept: 'it', confidence: 0.71, procedure: 'asignar_equipo', procedureVersion: 'v1',
+    reason: 'Activo sin propietario; el procedimiento existe, pero falta confirmar la persona.',
+    evidence: ['Activo: portátil Lenovo', 'Sin usuario desde el 27/11'],
+    steps: ['Confirmar destinatario.', 'Asignar activo.', 'Actualizar inventario.'],
+    proposal: 'Asignar el portátil a la nueva incorporación de Compras.', status: 'pending', sla: '24 h', createdAt: Date.now() - 1000 * 60 * 60 * 5,
+  },
+  {
+    id: 'inc_4', title: 'Faltan horas en la nómina', system: 'Payroll',
+    description: 'Marta Ruiz tiene 168 horas registradas y 164 pagadas; el complemento se repite dos meses.',
+    dept: 'rrhh', confidence: 0.95, procedure: 'cierre_nomina', procedureVersion: 'v4',
+    reason: 'Sistema de nómina, diferencia de horas y complemento duplicado.',
+    evidence: ['168 registradas / 164 pagadas', 'Complemento 240 € actual y anterior'],
+    steps: ['Revisar horas.', 'Verificar complemento.', 'Regularizar con aprobación.'],
+    proposal: 'Regularizar 312 € antes del cierre, sin modificar la nómina hasta la aprobación.', status: 'pending', sla: '8 h', createdAt: Date.now() - 1000 * 60 * 60 * 2,
+  },
+  {
+    id: 'inc_5', title: 'Devolución fuera de plazo', system: 'ATC',
+    description: 'Un cliente pide devolver un pedido entregado hace 22 días.',
+    dept: 'atc', confidence: 0.83, procedure: 'devolucion_excepcion', procedureVersion: 'v2',
+    reason: 'Reclamación de cliente y plazo fuera de la política general.',
+    evidence: ['Pedido entregado hace 22 días', 'Política general: 14 días'],
+    steps: ['Revisar el caso.', 'Decidir excepción.', 'Responder al cliente.'],
+    proposal: 'Aceptar la devolución como excepción y generar la etiqueta.', status: 'pending', sla: '6 h', createdAt: Date.now() - 1000 * 60 * 60 * 4,
+  },
+  {
+    id: 'inc_6', title: 'Pedido retrasado en reparto', system: 'WMS',
+    description: 'El transportista no ha entregado el pedido 8841 y el cliente lleva dos días esperando.',
+    dept: 'log', confidence: 0.9, procedure: 'incidencia_reparto', procedureVersion: 'v3',
+    reason: 'Evento de reparto retrasado y cliente afectado.',
+    evidence: ['Pedido 8841', 'Ášltimo escaneo: hace 28 h', 'Cliente: Norteña S.L.'],
+    steps: ['Localizar el pedido.', 'Contactar al transportista.', 'Avisar al cliente.'],
+    proposal: 'Reclamar al transportista y avisar al cliente con nueva fecha estimada.', status: 'pending', sla: '3 h', createdAt: Date.now() - 1000 * 60 * 60 * 7,
+  },
+  {
+    id: 'inc_7', title: 'Solicitud sin clasificar', system: 'Formulario',
+    description: '“Necesito que alguien revise lo de ayer.” No hay más contexto.',
+    dept: null, confidence: 0.34, procedure: 'sin_clasificar', procedureVersion: 'v1',
+    reason: 'No hay sistema, ni persona, ni procedimiento que coincida con la descripción.',
+    evidence: ['Sin datos de origen', 'Sin referencia de empleado o pedido'],
+    steps: ['Pedir más información.', 'Revisar con una persona.'],
+    proposal: 'Pedir al solicitante el sistema, la persona y el resultado esperado.', status: 'pending', sla: '—', createdAt: Date.now() - 1000 * 60 * 20,
+  },
+];
+
+const KEY = 'muta-v2';
+
+function load() {
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw) as { incidents: Incident[]; audits: string[] };
+  } catch { /* ignore */ }
+  return { incidents: SEED, audits: [] };
+}
+
+export default function App() {
+  const [state, setState] = useState(load);
+  const [page, setPage] = useState<'home' | 'dept'>('home');
+  const [deptId, setDeptId] = useState<DeptId>('it');
+  const [selectedId, setSelectedId] = useState<string>('inc_1');
+  const [tuki, setTuki] = useState(false);
+  const [newOpen, setNewOpen] = useState(false);
+  const [toast, setToast] = useState('');
+
+  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3500); return () => clearTimeout(t); }, [toast]);
+
+  const dept = DEPTS.find(item => item.id === deptId)!;
+  const deptIncidents = state.incidents.filter(item => item.dept === deptId);
+  const selected = state.incidents.find(item => item.id === selectedId) ?? deptIncidents[0];
+  const pending = state.incidents.filter(item => item.status === 'pending');
+  const unclassified = state.incidents.filter(item => !item.dept);
+
+  function counts(id: DeptId) { return state.incidents.filter(item => item.dept === id && item.status === 'pending').length; }
+
+  function openDept(id: DeptId) {
+    setDeptId(id);
+    const first = state.incidents.find(item => item.dept === id);
+    if (first) setSelectedId(first.id);
+    setPage('dept');
+  }
+
+  function decide(id: string, status: Status) {
+    setState(prev => ({
+      ...prev,
+      incidents: prev.incidents.map(item => item.id === id ? { ...item, status } : item),
+      audits: [`${new Date().toLocaleString('es-ES')} · ${DEPTS.find(d => d.id === deptId)?.approver} · ${status === 'approved' ? 'Aprobado' : 'Rechazado'} · ${prev.incidents.find(i => i.id === id)?.title}`, ...prev.audits],
+    }));
+    setToast(status === 'approved' ? 'Aprobado. Mut ejecutará con el permiso de IT.' : 'Rechazado. Queda registrado.');
+  }
+
+  function classify(title: string, description: string): Pick<Incident, 'dept' | 'confidence' | 'procedure' | 'procedureVersion' | 'reason' | 'steps' | 'alternative'> {
+    const text = `${title} ${description}`.toLowerCase();
+    if (/erp|acceso|vpn|equipo|licencia|software|login/.test(text)) return { dept: 'it', alternative: /cambio|puesto|alta/.test(text) ? 'rrhh' : undefined, confidence: 0.86, procedure: 'acceso_it', procedureVersion: 'v1', reason: 'Sistema o término de acceso/equipo detectado por reglas y procedimiento.', steps: ['Validar identidad.', 'Revisar permisos.', 'Ejecutar con aprobación.'] };
+    if (/n[oó]mina|horas|complemento|ausencia|vacaciones/.test(text)) return { dept: 'rrhh', confidence: 0.88, procedure: 'procedimiento_rrhh', procedureVersion: 'v1', reason: 'Términos de nómina o ausencia.', steps: ['Revisar dato.', 'Aplicar norma.', 'Regularizar con aprobación.'] };
+    if (/devoluci[oó]n|cliente|sla|reclamaci[oó]n/.test(text)) return { dept: 'atc', confidence: 0.82, procedure: 'atencion_cliente', procedureVersion: 'v1', reason: 'Términos de cliente o devolución.', steps: ['Revisar caso.', 'Aplicar política.', 'Responder.'] };
+    if (/pedido|entrega|stock|transportista|reparto/.test(text)) return { dept: 'log', confidence: 0.84, procedure: 'logistica', procedureVersion: 'v1', reason: 'Términos de pedido, stock o reparto.', steps: ['Localizar.', 'Contactar.', 'Avisar.'] };
+    return { dept: null, confidence: 0.31, procedure: 'sin_clasificar', procedureVersion: 'v1', reason: 'Sin sistema, persona ni procedimiento coincidente.', steps: ['Pedir más información.', 'Revisión humana.'] };
+  }
+
+  function createIncident(title: string, description: string) {
+    const c = classify(title, description);
+    const incident: Incident = { id: `inc_${Date.now()}`, title, description, system: 'Manual', ...c, evidence: ['Entrada manual', 'Sin evidencia de sistema todavía'], proposal: c.dept ? 'Revisar la incidencia y confirmar el procedimiento antes de actuar.' : 'Pedir más datos antes de enrutar.', status: 'pending', sla: '—', createdAt: Date.now() };
+    setState(prev => ({ ...prev, incidents: [incident, ...prev.incidents], audits: [`${new Date().toLocaleString('es-ES')} · Mut de triaje · Incidencia recibida · ${title}`, ...prev.audits] }));
+    setNewOpen(false);
+    setToast(c.dept ? `Enrutada a ${DEPTS.find(d => d.id === c.dept)?.name} con confianza ${Math.round(c.confidence * 100)} %.` : 'Sin clasificar. Necesita revisión humana.');
+    if (c.dept) openDept(c.dept);
+  }
+
+  return (
+    <div className="app">
+      <aside className="rail">
+        <div className="brand"><span className="mark"><i /></span><span className="word">muta<span>.</span></span></div>
+        <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
+        <nav>
+          <button data-active={page === 'home'} onClick={() => setPage('home')}>Mapa de agentes</button>
+          <button onClick={() => { openDept('it'); }}>IT · Mut <b>{counts('it')}</b></button>
+          <button onClick={() => openDept('rrhh')}>RRHH <b>{counts('rrhh')}</b></button>
+          <button onClick={() => openDept('atc')}>ATC <b>{counts('atc')}</b></button>
+          <button onClick={() => openDept('log')}>Logística <b>{counts('log')}</b></button>
+        </nav>
+        <div className="rail-foot"><span>Mut · Tuki</span><span>v2</span></div>
+      </aside>
+
+      <main className="main">
+        <header className="top">
+          <span>Muta <b>/</b> {page === 'home' ? 'Mapa de agentes' : `${dept.name} · Mut`}</span>
+          <span>{page === 'home' ? 'Aurora Suministros · demo' : `${dept.approver} · ${dept.name}`}</span>
+        </header>
+
+        {page === 'home' ? (
+          <section className="page home">
+            <p className="kicker">El entorno</p>
+            <h1>Quién trabaja hoy.</h1>
+            <p className="lede">Un Mut de triaje recibe las incidencias y las reparte. Cuatro Muts de departamento las convierten en trabajo con norma y aprobación.</p>
+
+            <div className="triage">
+              <div><p className="kicker">Puerta de entrada</p><h2>Mut de triaje</h2><p>Clasifica, detecta departamento y aplica el procedimiento. No ejecuta acciones.</p></div>
+              <div className="stats"><div><b>{state.incidents.length}</b><span>hoy</span></div><div><b>{pending.length}</b><span>esperando OK</span></div><div><b>{unclassified.length}</b><span>sin clasificar</span></div></div>
+            </div>
+
+            <div className="section"><span>Departamentos</span><span>4 Muts activos</span></div>
+            <div className="depts">
+              {DEPTS.map(item => (
+                <button className="dept" key={item.id} onClick={() => openDept(item.id)}>
+                  <i className={`dot ${counts(item.id) > 2 ? 'warn' : ''}`} />
+                  <h3>{item.name}</h3><p>{item.blurb}</p><span className="count">{counts(item.id)} pendientes</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="section"><span>Necesita una persona</span><span>{pending.length}</span></div>
+            <div className="needs">
+              {pending.slice(0, 4).map(item => (
+                <button className="need" key={item.id} onClick={() => { if (item.dept) openDept(item.dept); }}>
+                  <b>{item.dept ? DEPTS.find(d => d.id === item.dept)?.name : 'Sin clasificar'}</b>
+                  <p>{item.title}</p><span>{item.status === 'pending' ? 'Revisar' : item.status}</span>
+                </button>
+              ))}
+            </div>
+
+            <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
+          </section>
+        ) : (
+          <DepartmentView dept={dept} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => setPage('home')} />
+        )}
+      </main>
+
+      <button className="tuki-trigger" onClick={() => setTuki(true)}>
+        <img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Tu asistente personal</small></span>
+      </button>
+      {tuki && <TukiOverlay onClose={() => setTuki(false)} />}
+      {newOpen && <NewIncident onClose={() => setNewOpen(false)} onCreate={createIncident} />}
+      {toast && <div className="toast">{toast}</div>}
+    </div>
+  );
+}
+
+function DepartmentView({ dept, incidents, selected, onSelect, onDecide, onHome }: {
+  dept: Dept; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void;
+}) {
+  return (
+    <div className="dept-view">
+      <div className="dept-list">
+        <div className="dept-list-head"><button onClick={onHome}>← Mapa</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p></div>
+        {incidents.map(item => (
+          <button className="incident-item" data-active={selected?.id === item.id} key={item.id} onClick={() => onSelect(item.id)}>
+            <b>{item.title}</b><span>{item.system} · {Math.round(item.confidence * 100)} % · {item.status === 'pending' ? 'pendiente' : item.status}</span>
+          </button>
+        ))}
+        {!incidents.length && <p className="fine">Sin incidencias.</p>}
+      </div>
+      {selected ? (
+        <article className="incident-detail">
+          <p className="kicker">Incidencia enrutada</p>
+          <h1>{selected.title}</h1>
+          <div className="badges">
+            <span className="badge blue">{dept.name} {Math.round(selected.confidence * 100)} %</span>
+            {selected.alternative && <span className="badge">{DEPTS.find(d => d.id === selected.alternative)?.name} dependencia</span>}
+            <span className="badge">{selected.status === 'pending' ? 'Pendiente' : selected.status}</span>
+            <span className="badge">SLA {selected.sla}</span>
+          </div>
+          <h3>Qué ha pasado</h3><p>{selected.description}</p>
+          <h3>Procedimiento aplicado</h3>
+          <div className="procedure"><b>{selected.procedure} · {selected.procedureVersion}</b><ol>{selected.steps.map(step => <li key={step}>{step}</li>)}</ol></div>
+          <h3>Propuesta de Mut</h3><div className="proposal">{selected.proposal}</div>
+          <div className="buttons">
+            {selected.status === 'pending' ? <><button className="primary" onClick={() => onDecide(selected.id, 'approved')}>Aprobar y ejecutar</button><button onClick={() => onDecide(selected.id, 'rejected')}>Rechazar</button></> : <span className="fine">Decidido. Mut no modificará nada más.</span>}
+          </div>
+        </article>
+      ) : <div className="incident-detail"><p className="fine">Selecciona una incidencia.</p></div>}
+      <aside className="context">
+        <h3>Por qué {dept.name}</h3><div className="side-card"><p><b>Motivo.</b> {selected?.reason}</p></div>
+        <h3>Normativa</h3><div className="side-card"><p>“Todo cambio de acceso requiere retirar el rol anterior antes de asignar el nuevo.”</p><small>Política de accesos · v5</small></div>
+        <h3>Evidencia</h3><div className="side-card">{selected?.evidence.map(item => <p key={item} className="evidence-line">· {item}</p>)}</div>
+        <h3>Mut de triaje</h3><div className="side-card"><p>Enrutado a {dept.name}. El triaje no ve datos personales ni la nómina completa.</p></div>
+      </aside>
+    </div>
+  );
+}
+
+function TukiOverlay({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="tuki-overlay" onClick={onClose}>
+      <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
+        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>Asistente personal · Ana</span></div><i>solo local</i><button onClick={onClose}>Á—</button></div>
+        <div className="tuki-body">
+          <p>Buenos días, Ana. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.</p>
+          <div className="tuki-msg"><b>Hoy:</b> reunión con Delta a las 10:30; respuesta a Marta antes de las 12:00; llamada a Luis a las 16:00.</div>
+          <div className="tuki-msg"><b>Idea:</b> el proyecto de reposición de stock se repite cada mes. ¿Quieres que prepare una propuesta para hablarlo con Diego?</div>
+          <div className="memory"><span>Prefiere mañanas sin reuniones</span><span>Delta = prioridad</span><span>No avisar después de 22:00</span></div>
+          <div className="private"><b>Tuki no ve los datos de Muta empresa.</b><br />Ni incidencias, ni procedimientos, ni el ERP. Solo tu día y tus canales personales.</div>
+        </div>
+        <div className="composer"><span>Pídele algo a Tuki…</span><button>↑</button></div>
+      </aside>
+    </div>
+  );
+}
+
+function NewIncident({ onClose, onCreate }: { onClose: () => void; onCreate: (title: string, description: string) => void }) {
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); if (title.trim()) onCreate(title.trim(), description.trim()); }}>
+        <p className="kicker">Entrada manual</p><h2>Nueva incidencia</h2><p className="fine">Se pasará por el Mut de triaje y se enrutará al departamento que corresponda.</p>
+        <label>Título<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
+        <label>Descripción<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
+        <div className="modal-actions"><button className="primary" type="submit">Enviar al triaje</button><button type="button" onClick={onClose}>Cancelar</button></div>
+      </form>
+    </div>
+  );
+}
+
