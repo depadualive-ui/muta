@@ -1,38 +1,122 @@
-# Muta v2
+# Muta
 
-> Reconstrucción desde el modelo validado: **Muta** es el entorno; **Mut** el agente administrativo de empresa; **Tuki** el asistente personal.
+Webapp local-first de agentes empresariales. El empleado entra en su **Despacho**, `Mut.infra` clasifica el trabajo y lo envía al **Mut de su departamento**. Tuki es el asistente personal.
 
-![Mapa de agentes](shot-home-v2.png)
+> Estado: demo funcional local. No es un producto SaaS y no hay demo pública todavía.
 
-## Ejecutar
+## Qué demuestra
+
+- Arquitectura de agentes con límites claros.
+- Qwen 3.5 9B local para clasificación con JSON estructurado.
+- Reglas híbridas que corrigen al modelo.
+- Qwen2.5-VL 7B probado con extracción de facturas.
+- Tauri 2 + sidecar Node.
+- Scheduler y briefing en el sidecar.
+- Privacidad: los modelos corren en local; nada sale a la nube.
+- Diseño propio: ES/EN y tema claro/oscuro.
+
+## Capturas
+
+| Pantalla | Imagen |
+|---|---|
+| Login oscuro con patrón original | `shot-pattern-dark.png` |
+| Login claro | `shot-login.png` |
+| Configuración del Despacho | `shot-desk-setup.png` |
+| Clasificación real con Qwen | `shot-qwen-classify.png` |
+| Mut.log de Miguel | `shot-miguel.png` |
+| Tuki en segundo plano | `shot-sleep.png` |
+| Briefing de Tuki | `shot-briefing.png` |
+
+## Arquitectura
+
+```
+React + Vite
+   │
+   ├── Tauri (Windows)
+   │     └── sidecar Node :4700
+   │           ├── /api/classify   → Qwen 3.5 9B
+   │           ├── /api/briefing   → briefing persistido
+   │           ├── /api/desk       → horario
+   │           └── /api/schedule   → dentro/fuera
+   │
+   └── Ollama :11434
+         ├── qwen3.5:9b-unsloth-q4_k_m
+         └── qwen2.5vl:7b
+```
+
+## Decisión importante
+
+El modelo **propone**; Muta **valida**.
+
+Si Qwen clasifica una incidencia de acceso/ERP/VPN como RRHH, una regla la corrige a IT y deja el motivo. El modelo no decide permisos ni ejecuta acciones.
+
+## Arranque
+
+### Requisitos
+
+- Node 20+
+- pnpm
+- Ollama
+- Modelo de texto:
+
+```bash
+ollama pull qwen3.5:9b-unsloth-q4_k_m
+```
+
+### Desarrollo
 
 ```bash
 pnpm install
-pnpm dev        # http://127.0.0.1:4600\npnpm start      # app + Qwen 9B en http://127.0.0.1:4700
 pnpm build
-pnpm preview
+pnpm start
 ```
 
-## Qué incluye\n\n- **Login** de empleado y sesión local.\n- **Configuración del Despacho**: departamento, puesto, horario y módulos.\n- **Mut.infra con Qwen 9B local**: clasifica la incidencia y la enruta.\n- **Tuki** con horario, modo sueño y briefing.\n- **Desconectar** libera la sesión y conserva el Despacho.
+Abre `http://127.0.0.1:4700/`.
 
-- **Mapa de agentes**: Mut de triaje + Muts de RRHH, IT, ATC y Logística.
-- **Consola de Mut**: incidencia enrutada, procedimiento, evidencia, propuesta y aprobación.
-- **Nueva incidencia**: entra por el triaje y se clasifica por reglas/procedimiento.
-- **Tuki**: capa personal superpuesta; no ve datos de empresa.
-- Persistencia local en `muta-v2`.
+### Tauri
 
-![Consola de Mut](shot-mut-v2.png)
+```bash
+pnpm desktop:prepare
+pnpm desktop:build
+```
 
-![Tuki](shot-tuki-v2.png)
+Instalador:
 
-## Base
+`src-tauri/target/release/bundle/nsis/Muta_1.0.0_x64-setup.exe`
 
-- [Blueprint](docs/BLUEPRINT.md)
-- [Fundamentos](docs/FOUNDATIONS.md)
+## Acceso de demo
+
+El login no muestra usuarios.
+
+| Usuario | Correo | Contraseña | Mut |
+|---|---|---|---|
+| Nuria | `nuria@aurora.es` | `muta` | Mut.rrhh |
+| Antonio | `antonio@aurora.es` | `muta` | Mut.it |
+| Miguel | `miguel@aurora.es` | `muta` | Mut.log |
+
+Es autenticación local de demostración. En producción sería SSO.
+
+## Qué está verificado
+
+- Login y sesión local.
+- Configuración del Despacho.
+- Clasificación real con Qwen 9B.
+- Corrección híbrida a IT.
+- Factura real extraída con Qwen2.5-VL.
+- Scheduler y briefing en el sidecar.
+- Instalador Tauri que arranca su sidecar.
+- Tema oscuro y patrón original.
 
 ## Límites
 
-- Datos de demo de **Aurora Suministros**.
-- Clasificación determinista de demostración; no es el motor final.
-- Sin conectores reales todavía.
-- Sin Tauri en v2; la v1 tiene el shell de escritorio.
+- No hay demo pública.
+- No hay SSO, base de datos ni multiusuario real.
+- No hay RAG de procedimientos.
+- No hay conectores ERP/correo.
+- La visión está probada, no integrada en la UI.
+- El bilingüe es parcial.
+- No hay evaluación sistemática todavía.
+
+## Licencias
+
+Ver `THIRD_PARTY_NOTICES.md`. El modelo no se distribuye con el instalador.
