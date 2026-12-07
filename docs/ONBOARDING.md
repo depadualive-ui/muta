@@ -93,6 +93,8 @@ Es una guía, no un formulario obligatorio.
 
 ## Tuki
 
+- Primero se termina el onboarding.
+- Después Tuki se presenta: “Hola, Nuria. Soy Tuki.”
 - Tuki es personal y opcional.
 - No aparece dentro de `Mut.rrhh`.
 - Se ofrece como orbe: “Tuki, tu asistente personal”.
