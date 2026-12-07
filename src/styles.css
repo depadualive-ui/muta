@@ -71,3 +71,19 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .user-card small{display:block;font-size:10px;color:var(--graphite);margin-top:3px}
 .user-card i{font:8px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--celeste);font-style:normal}
 @media(max-width:800px){.user-cards{grid-template-columns:1fr}.user-select{padding:18px}}
+
+
+.login{min-height:100vh;background:var(--paper);padding:24px 42px;display:flex;flex-direction:column}
+.login-body{flex:1;width:min(980px,100%);margin:0 auto;display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center}
+.login-body h1{font-size:clamp(44px,6vw,68px)}
+.login-form{max-width:420px;margin-top:20px}.login-form label{display:block;margin-bottom:12px;font:8.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--graphite)}
+.login-form input{display:block;width:100%;margin-top:5px;border:1px solid var(--line);background:var(--paper2);border-radius:5px;padding:9px 10px;font-size:12px}
+.login-form small{display:block;margin-top:10px;color:var(--graphite);font-size:9px;line-height:1.5}
+.login-error{color:#b42318;font-size:10px;margin:0 0 8px}
+.login-demo{border:1px solid var(--line);background:var(--paper2);padding:16px}
+.login-demo button{display:block;width:100%;border:1px solid var(--line);background:var(--paper);text-align:left;padding:9px 10px;margin-top:6px}
+.login-demo button:hover{border-color:var(--ink)}
+.login-demo b{display:block;font-size:11px;font-weight:550}.login-demo span{display:block;font-size:9px;color:var(--graphite);margin-top:2px}
+.login-demo p:last-child{font-size:9px;color:var(--graphite);margin:12px 0 0}.login-demo code{font:9px var(--mono);color:var(--celeste)}
+.rail-foot button{border:0;background:none;font:8px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--graphite);padding:0}.rail-foot button:hover{color:var(--ink)}
+@media(max-width:800px){.login{padding:18px}.login-body{grid-template-columns:1fr;gap:20px}.login-demo{order:-1}}

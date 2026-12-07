@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import './styles.css';
 
 type DeptId = 'rrhh' | 'it' | 'atc' | 'log';
@@ -31,11 +31,11 @@ const DEPTS: Dept[] = [
   { id: 'log', name: 'Logística', blurb: 'Reparto, stock, transportistas', approver: 'Diego Salas' },
 ];
 
-type Employee = { id: 'nuria' | 'antonio'; name: string; deptId: DeptId; role: string };
+type Employee = { id: 'nuria' | 'antonio'; name: string; deptId: DeptId; role: string; email: string; password: string };
 
 const USERS: Employee[] = [
-  { id: 'nuria', name: 'Nuria', deptId: 'rrhh', role: 'Administrativa' },
-  { id: 'antonio', name: 'Antonio', deptId: 'it', role: 'Técnico de sistemas' },
+  { id: 'nuria', name: 'Nuria', deptId: 'rrhh', role: 'Administrativa', email: 'nuria@aurora.es', password: 'muta' },
+  { id: 'antonio', name: 'Antonio', deptId: 'it', role: 'Técnico de sistemas', email: 'antonio@aurora.es', password: 'muta' },
 ];
 
 const ONBOARDING_STEPS: Record<DeptId, [string, string][]> = {
@@ -145,7 +145,7 @@ function load() {
 
 export default function App() {
   const [state, setState] = useState(load);
-  const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-user') ?? '');
+  const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
   const user = USERS.find(item => item.id === userId);
   const [onboarded, setOnboarded] = useState(() => user ? localStorage.getItem(`muta-v2-onboarded-${user.id}`) === '1' : false);
   const [intro, setIntro] = useState(false);
@@ -201,8 +201,18 @@ export default function App() {
     if (c.dept) openDept(c.dept);
   }
 
+  function logout() {
+    localStorage.removeItem('muta-v2-session');
+    setUserId('');
+    setOnboarded(false);
+    setTuki(false);
+    setIntro(false);
+    setPage('dept');
+    setSelectedId('');
+  }
+
   if (!user) {
-    return <UserSelect onSelect={(selected) => { localStorage.setItem('muta-v2-user', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(localStorage.getItem(`muta-v2-onboarded-${selected.id}`) === '1'); setPage('dept'); }} />;
+    return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(localStorage.getItem(`muta-v2-onboarded-${selected.id}`) === '1'); setPage('dept'); }} />;
   }
   if (!onboarded) {
     return <Onboarding user={user} onDone={() => { setOnboarded(true); localStorage.setItem(`muta-v2-onboarded-${user.id}`, '1'); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
@@ -218,7 +228,7 @@ export default function App() {
           <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Despachos <b>{counts(dept.id)}</b></button>
           <button onClick={() => setPage('dept')}>Procedimientos</button>
         </nav>
-        <div className="rail-foot"><span>Mut · Tuki</span><span>v2</span></div>
+        <div className="rail-foot"><span>{user.name} · {dept.name}</span><button onClick={logout}>Salir</button></div>
       </aside>
 
       <main className="main">
@@ -337,23 +347,39 @@ function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, o
   );
 }
 
-function UserSelect({ onSelect }: { onSelect: (user: Employee) => void }) {
+function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
+  const [email, setEmail] = useState('nuria@aurora.es');
+  const [password, setPassword] = useState('muta');
+  const [error, setError] = useState('');
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const match = USERS.find(user => user.email.toLowerCase() === email.trim().toLowerCase() && user.password === password);
+    if (!match) { setError('Correo o contraseña incorrectos.'); return; }
+    setError('');
+    onLogin(match);
+  }
   return (
-    <div className="user-select">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>Demo · Aurora Suministros</span></div>
-      <div className="user-select-body">
-        <p className="kicker">Entrar en Muta</p>
-        <h1>¿Quién entra?</h1>
-        <p className="lede">Cada empleado entra directamente en su Mut de departamento.</p>
-        <div className="user-cards">
-          {USERS.map(user => (
-            <button className="user-card" key={user.id} onClick={() => onSelect(user)}>
-              <img src={user.deptId === 'it' ? '/mut.png' : '/mut-face.png'} alt="" />
-              <span><b>{user.name}</b><small>{user.role} · {DEPTS.find(d => d.id === user.deptId)?.name}</small></span>
-              <i>Entrar →</i>
-            </button>
-          ))}
+    <div className="login">
+      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>Acceso de empleados · Aurora Suministros</span></div>
+      <div className="login-body">
+        <div>
+          <p className="kicker">Tu empresa</p>
+          <h1>Entra en tu Mut.</h1>
+          <p className="lede">Muta te lleva directamente al Mut de tu departamento. No hay que elegir nada.</p>
+          <form className="login-form" onSubmit={submit}>
+            <label>Correo de empresa<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
+            <label>Contraseña<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+            {error && <p className="login-error">{error}</p>}
+            <button className="primary" type="submit">Entrar</button>
+            <small>Acceso local de demostración. En producción se usará SSO de la empresa.</small>
+          </form>
         </div>
+        <aside className="login-demo">
+          <p className="kicker">Cuentas de demo</p>
+          <button onClick={() => { setEmail('nuria@aurora.es'); setPassword('muta'); }}><b>Nuria</b><span>Administrativa · RRHH</span></button>
+          <button onClick={() => { setEmail('antonio@aurora.es'); setPassword('muta'); }}><b>Antonio</b><span>Técnico de sistemas · IT</span></button>
+          <p>Contraseña de demo: <code>muta</code></p>
+        </aside>
       </div>
     </div>
   );

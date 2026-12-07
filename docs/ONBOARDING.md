@@ -10,6 +10,21 @@ Un empleado no entra en “Muta”. Entra en **su Mut**.
 
 El **mapa de agentes** es para administración, no la pantalla por defecto del empleado.
 
+## Login
+
+- El empleado entra con su **correo de empresa**.
+- Muta resuelve el usuario, su departamento y su Mut.
+- No elige departamento ni Mut.
+- La sesión queda guardada en el dispositivo.
+- Tras el login: si no ha hecho onboarding, onboarding; si ya lo hizo, directo a su Mut.
+
+### Demo local
+
+- `nuria@aurora.es` / `muta`
+- `antonio@aurora.es` / `muta`
+
+En producción no habrá contraseñas en el frontend: SSO de la empresa.
+
 ## Antes del primer login
 
 1. RRHH da de alta a Nuria en el sistema de personal.
