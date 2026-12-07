@@ -180,6 +180,7 @@ export default function App() {
       : [`No ha habido nada urgente en tu departamento. Mut.${user?.deptId} ha revisado los procedimientos.`];
     localStorage.setItem(`muta-v2-briefing-${user?.id}`, JSON.stringify(lines));
     setBriefing(lines);
+    void fetch('/api/briefing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user?.id, items: pending.map(item => ({ title: item.title })) }) }).then(r => r.ok ? r.json() : null).then(data => { if (data?.lines) { setBriefing(data.lines); localStorage.setItem(`muta-v2-briefing-${user?.id}`, JSON.stringify(data.lines)); } }).catch(() => {});
     setSleeping(true);
     setTuki(false);
   }
@@ -199,6 +200,15 @@ export default function App() {
     const timer = setInterval(sync, 30_000);
     return () => { active = false; clearInterval(timer); };
   }, [user?.id, desk?.start, desk?.end]);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    fetch(`/api/briefing?user=${encodeURIComponent(user.id)}`).then(r => r.ok ? r.json() : null).then(data => {
+      if (active && data?.lines?.length && !data.read) setBriefing(data.lines);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [user?.id]);
 
   function openDept(id: DeptId) {
     setDeptId(id);
@@ -323,7 +333,7 @@ export default function App() {
           {sleeping && <button onClick={() => { setSleeping(false); setTuki(true); }}>Volver por la mañana</button>}
         </div>
       )}
-      {tuki && <TukiOverlay user={user} briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); }} />}
+      {tuki && <TukiOverlay user={user} briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
       {intro && <TukiIntro user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {toast && <div className="toast">{toast}</div>}

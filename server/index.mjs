@@ -13,6 +13,7 @@ const OLLAMA = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
 const MODEL = process.env.LOCAL_MODEL || 'qwen3.5:9b-unsloth-q4_k_m';
 const DATA_DIR = process.env.MUTA_DATA || path.join(os.homedir(), '.muta-v2');
 const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
+const BRIEFINGS_FILE = path.join(DATA_DIR, 'briefings.json');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -36,6 +37,18 @@ function statusFor(schedule) {
   const minutes = now.getHours() * 60 + now.getMinutes();
   const inside = minutes >= sh * 60 + sm && minutes < eh * 60 + em;
   return { inside, configured: true, start: schedule.start, end: schedule.end, checkedAt: now.toISOString() };
+}
+
+function readBriefings() {
+  try { return JSON.parse(fs.readFileSync(BRIEFINGS_FILE, 'utf8')); } catch { return {}; }
+}
+
+function makeBriefing(items) {
+  if (!Array.isArray(items) || !items.length) return ['No ha habido nada urgente. Mut ha revisado los procedimientos de tu departamento.'];
+  const lines = [`Mut ha preparado ${items.length} ${items.length === 1 ? 'asignación' : 'asignaciones'}; ${items.length === 1 ? 'una espera' : 'varias esperan'} tu OK.`];
+  const titles = items.slice(0, 3).map(item => item.title).filter(Boolean);
+  if (titles.length) lines.push(`Puedes revisarlas al volver: ${titles.join(' · ')}`);
+  return lines;
 }
 
 async function body(req) {
@@ -118,6 +131,30 @@ const server = http.createServer(async (req, res) => {
       const user = url.searchParams.get('user');
       if (!user) return json(res, 400, { error: 'Falta user.' });
       return json(res, 200, statusFor(readSchedules()[user]));
+    }
+    if (url.pathname === '/api/briefing' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.user) return json(res, 400, { error: 'Falta user.' });
+      const briefings = readBriefings();
+      const lines = makeBriefing(input.items || []);
+      briefings[input.user] = { lines, createdAt: new Date().toISOString(), read: false };
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(BRIEFINGS_FILE, JSON.stringify(briefings, null, 2));
+      return json(res, 200, briefings[input.user]);
+    }
+    if (url.pathname === '/api/briefing' && req.method === 'GET') {
+      const user = url.searchParams.get('user');
+      if (!user) return json(res, 400, { error: 'Falta user.' });
+      return json(res, 200, readBriefings()[user] || { lines: [], read: true });
+    }
+    if (url.pathname === '/api/briefing/read' && req.method === 'POST') {
+      const input = await body(req);
+      const briefings = readBriefings();
+      if (input.user && briefings[input.user]) {
+        briefings[input.user].read = true;
+        fs.writeFileSync(BRIEFINGS_FILE, JSON.stringify(briefings, null, 2));
+      }
+      return json(res, 200, { ok: true });
     }
     if (url.pathname === '/api/classify' && req.method === 'POST') {
       const input = await body(req);
