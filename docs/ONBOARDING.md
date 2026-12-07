@@ -1,0 +1,126 @@
+# Muta — llegada de un nuevo empleado
+
+## Principio
+
+Un empleado no entra en “Muta”. Entra en **su Mut**.
+
+- Nuria pertenece a RRHH → entra en **`Mut.rrhh`**.
+- Si pertenece a IT → entra en **`Mut.it`**.
+- El departamento no lo elige el empleado: viene del directorio de la empresa.
+
+El **mapa de agentes** es para administración, no la pantalla por defecto del empleado.
+
+## Antes del primer login
+
+1. RRHH da de alta a Nuria en el sistema de personal.
+2. Muta recibe el evento de alta:
+   - nombre,
+   - departamento,
+   - rol,
+   - responsable,
+   - fecha de inicio.
+3. Muta crea el usuario y lo asigna a `Mut.rrhh`.
+4. Se envía la invitación o se habilita el SSO.
+5. Si el usuario no está provisionado, no puede entrar.
+
+## Primer login
+
+Nuria abre Muta y ve:
+
+```text
+Nuria · RRHH
+Mut.rrhh
+
+Buenos días, Nuria.
+¿En qué trabajamos?
+
+[ Escribe una petición… ]
+
+Hoy
+3 despachos · 1 espera tu OK
+
+Tu primer día
+□ Revisa tus accesos
+□ Lee las políticas de RRHH
+□ Conoce a Tuki
+```
+
+No hay dashboard. No hay mapa de departamentos. Hay **su Mut**, su nombre y su trabajo.
+
+## Saludo
+
+El saludo depende de la hora:
+
+- antes de 12:00 → “Buenos días, Nuria.”
+- 12:00–20:00 → “Buenas tardes, Nuria.”
+- después → “Buenas noches, Nuria.”
+
+Y siempre la misma pregunta:
+
+> **¿En qué trabajamos?**
+
+## Tres estados
+
+### 1. Tiene despachos pendientes
+
+```text
+Buenos días, Nuria.
+Tienes 3 despachos. Uno espera tu aprobación.
+¿En qué trabajamos?
+```
+
+Se muestran los despachos de `Mut.rrhh`, no los de otros departamentos.
+
+### 2. No tiene despachos
+
+```text
+Buenos días, Nuria.
+No hay despachos pendientes.
+Podemos revisar un procedimiento, preparar una tarea o mirar tus accesos.
+```
+
+No se inventa trabajo.
+
+### 3. Es su primer día
+
+Se añade el bloque **“Tu primer día”**:
+
+- revisar accesos,
+- leer políticas,
+- conocer a Tuki.
+
+Es una guía, no un formulario obligatorio.
+
+## Tuki
+
+- Tuki es personal y opcional.
+- No aparece dentro de `Mut.rrhh`.
+- Se ofrece como orbe: “Tuki, tu asistente personal”.
+- Si Nuria lo activa, Tuki no ve despachos, procedimientos ni ERP.
+
+## Permisos
+
+| | Nuria | Mut.rrhh | Tuki |
+|---|---|---|---|
+| Departamento | RRHH | RRHH | Personal |
+| Despachos de RRHH | Sí | Sí | No |
+| Despachos de IT | No | No | No |
+| Datos personales | Sí | No | Sí |
+| Aprobaciones | Según rol | Prepara | No |
+
+## Reglas
+
+- El empleado no elige su departamento.
+- No puede cambiar de Mut por su cuenta.
+- No ve otros departamentos.
+- No hay auto-registro en empresa.
+- Sin provisión, no hay acceso.
+- `Mut.infra` no aparece en la pantalla del empleado.
+
+## Decisiones
+
+1. ¿Nuria es de **RRHH**? ¿Qué rol tiene?
+2. ¿Tuki se ofrece en el primer login o solo cuando el empleado lo pide?
+3. ¿El **mapa de agentes** queda solo para administración/operaciones?
+
+Mi recomendación: Nuria en RRHH, Tuki opcional en el primer día, mapa solo para admin.
