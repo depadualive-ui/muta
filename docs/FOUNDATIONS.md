@@ -3,6 +3,13 @@
 > Documento canónico. Si algo contradice esto, está mal.
 > Sustituye a las definiciones anteriores de `TUKI.md` y `PERSONAL-MUTS.md`.
 
+## Nomenclatura canónica
+
+- **`Mut.infra`** — el Mut raíz de infraestructura. Recibe incidencias y crea **despachos**.
+- **`Mut.rrhh`**, **`Mut.it`**, **`Mut.atc`**, **`Mut.log`** — Muts de departamento.
+- **Despacho** — orden de trabajo que `Mut.infra` envía a un Mut de departamento.
+- **Tuki** — asistente personal; no es un Mut y no ve la empresa.
+
 ## 1. Las cuatro piezas
 
 | Pieza | Qué es | Qué no es |

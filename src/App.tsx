@@ -156,7 +156,7 @@ export default function App() {
   function createIncident(title: string, description: string) {
     const c = classify(title, description);
     const incident: Incident = { id: `inc_${Date.now()}`, title, description, system: 'Manual', ...c, evidence: ['Entrada manual', 'Sin evidencia de sistema todavía'], proposal: c.dept ? 'Revisar la incidencia y confirmar el procedimiento antes de actuar.' : 'Pedir más datos antes de enrutar.', status: 'pending', sla: '—', createdAt: Date.now() };
-    setState(prev => ({ ...prev, incidents: [incident, ...prev.incidents], audits: [`${new Date().toLocaleString('es-ES')} · Mut de triaje · Incidencia recibida · ${title}`, ...prev.audits] }));
+    setState(prev => ({ ...prev, incidents: [incident, ...prev.incidents], audits: [`${new Date().toLocaleString('es-ES')} · Mut.infra · Incidencia recibida · ${title}`, ...prev.audits] }));
     setNewOpen(false);
     setToast(c.dept ? `Enrutada a ${DEPTS.find(d => d.id === c.dept)?.name} con confianza ${Math.round(c.confidence * 100)} %.` : 'Sin clasificar. Necesita revisión humana.');
     if (c.dept) openDept(c.dept);
@@ -187,10 +187,10 @@ export default function App() {
           <section className="page home">
             <p className="kicker">El entorno</p>
             <h1>Quién trabaja hoy.</h1>
-            <p className="lede">Un Mut de triaje recibe las incidencias y las reparte. Cuatro Muts de departamento las convierten en trabajo con norma y aprobación.</p>
+            <p className="lede">Un Mut.infra recibe las incidencias y las reparte. Cuatro Muts de departamento las convierten en trabajo con norma y aprobación.</p>
 
             <div className="triage">
-              <div><p className="kicker">Puerta de entrada</p><h2>Mut de triaje</h2><p>Clasifica, detecta departamento y aplica el procedimiento. No ejecuta acciones.</p></div>
+              <div><p className="kicker">Puerta de entrada</p><h2>Mut.infra</h2><p>Clasifica, detecta departamento y aplica el procedimiento. No ejecuta acciones.</p></div>
               <div className="stats"><div><b>{state.incidents.length}</b><span>hoy</span></div><div><b>{pending.length}</b><span>esperando OK</span></div><div><b>{unclassified.length}</b><span>sin clasificar</span></div></div>
             </div>
 
@@ -268,7 +268,7 @@ function DepartmentView({ dept, incidents, selected, onSelect, onDecide, onHome 
         <h3>Por qué {dept.name}</h3><div className="side-card"><p><b>Motivo.</b> {selected?.reason}</p></div>
         <h3>Normativa</h3><div className="side-card"><p>“Todo cambio de acceso requiere retirar el rol anterior antes de asignar el nuevo.”</p><small>Política de accesos · v5</small></div>
         <h3>Evidencia</h3><div className="side-card">{selected?.evidence.map(item => <p key={item} className="evidence-line">· {item}</p>)}</div>
-        <h3>Mut de triaje</h3><div className="side-card"><p>Enrutado a {dept.name}. El triaje no ve datos personales ni la nómina completa.</p></div>
+        <h3>Mut.infra</h3><div className="side-card"><p>Enrutado a {dept.name}. El triaje no ve datos personales ni la nómina completa.</p></div>
       </aside>
     </div>
   );
@@ -298,7 +298,7 @@ function NewIncident({ onClose, onCreate }: { onClose: () => void; onCreate: (ti
   return (
     <div className="modal-scrim" onClick={onClose}>
       <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); if (title.trim()) onCreate(title.trim(), description.trim()); }}>
-        <p className="kicker">Entrada manual</p><h2>Nueva incidencia</h2><p className="fine">Se pasará por el Mut de triaje y se enrutará al departamento que corresponda.</p>
+        <p className="kicker">Entrada manual</p><h2>Nueva incidencia</h2><p className="fine">Se pasará por el Mut.infra y se enrutará al departamento que corresponda.</p>
         <label>Título<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
         <label>Descripción<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
         <div className="modal-actions"><button className="primary" type="submit">Enviar al triaje</button><button type="button" onClick={onClose}>Cancelar</button></div>

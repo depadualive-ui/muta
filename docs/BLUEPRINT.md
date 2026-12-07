@@ -10,11 +10,11 @@
 - **Mut** es un asistente administrativo de empresa.
 - **Tuki** es un asistente personal con memoria.
 - No son el mismo tipo de agente.
-- Los casos no son el centro: son una consecuencia del trabajo de Mut.
+- Los despachos no son el centro: son una consecuencia del trabajo de Mut.
 
-## 2. Agentes
+## 2. Agentes\n\n- **`Mut.infra`** recibe las incidencias y crea **despachos**.\n- **`Mut.rrhh` / `Mut.it` / `Mut.atc` / `Mut.log`** reciben y resuelven su despacho.\n- **Tuki** no participa en este flujo.
 
-### Mut de triaje (central)
+### Mut.infra (central)
 
 Recibe todas las incidencias de la infraestructura:
 
@@ -54,7 +54,7 @@ Cada uno:
 
 ```
 Infraestructura
-  → Mut de triaje
+  → Mut.infra
   → incidencia clasificada
   → Mut del departamento
   → procedimiento + evidencia
@@ -74,11 +74,11 @@ Infraestructura
 | **Procedimiento** | id, departamento, versión, dueño, disparadores, pasos, excepciones, SLA |
 | **Disparador** | tipo (`evento`/`dato`/`texto`/`tiempo`/`manual`), condición |
 | **Clasificación** | departamento, procedimiento, confianza, motivo, alternativas |
-| **Caso** | incidencia, procedimiento, evidencia, propuesta, riesgo, estado |
+| **Despacho** | incidencia, procedimiento, evidencia, propuesta, riesgo, estado |
 | **Aprobación** | quién, cuándo, decisión, comentario |
 | **Norma** | documento, versión, fragmento citado |
 
-## 5. Cómo clasifica el Mut de triaje
+## 5. Cómo clasifica el Mut.infra
 
 1. **Metadatos**: sistema, cola, formulario, usuario.
 2. **Reglas**: matriz de enrutamiento.
@@ -98,7 +98,7 @@ El LLM no elige un departamento fuera del catálogo.
 
 No es un dashboard de métricas. Es un **mapa de agentes**:
 
-- Mut de triaje.
+- Mut.infra.
 - Muts por departamento.
 - Estado: observando, clasificando, esperando OK, bloqueado.
 - Lo que necesita el usuario.
