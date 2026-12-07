@@ -121,7 +121,8 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
     if (url.pathname === '/api/desk' && req.method === 'POST') {
       const input = await body(req);
-      if (!input.user || !/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end)) return json(res, 400, { error: 'Horario inválido.' });
+      const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+      if (!input.user || !validTime(input.start) || !validTime(input.end)) return json(res, 400, { error: 'Horario inválido.' });
       const schedules = readSchedules();
       schedules[input.user] = { start: input.start, end: input.end, updatedAt: new Date().toISOString() };
       writeSchedules(schedules);

@@ -10,7 +10,8 @@
     "start": "node server/index.mjs",
     "desktop": "tauri dev",
     "desktop:prepare": "pnpm build && node scripts/prepare-sidecar.mjs",
-    "desktop:build": "pnpm desktop:prepare && tauri build"
+    "desktop:build": "pnpm desktop:prepare && tauri build",
+    "test:smoke": "node scripts/smoke.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
