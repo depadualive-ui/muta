@@ -338,9 +338,9 @@ export default function App() {
           {sleeping && <button onClick={() => { setSleeping(false); setTuki(true); }}>Volver por la mañana</button>}
         </div>
       )}
-      {tuki && <TukiOverlay user={user} briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
-      {intro && <TukiIntro user={user} onClose={() => setIntro(false)} />}
-      {newOpen && <NewIncident onClose={() => setNewOpen(false)} onCreate={createIncident} />}
+      {tuki && <TukiOverlay lang={lang} user={user} briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
+      {intro && <TukiIntro lang={lang} user={user} onClose={() => setIntro(false)} />}
+      {newOpen && <NewIncident lang={lang} onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
@@ -370,12 +370,12 @@ function DepartmentView({ lang, dept, user, incidents, selected, onSelect, onDec
             <span className="badge">{selected.status === 'pending' ? 'Pendiente' : selected.status}</span>
             <span className="badge">SLA {selected.sla}</span>
           </div>
-          <h3>Qué ha pasado</h3><p>{selected.description}</p>
-          <h3>Procedimiento aplicado</h3>
+          <h3>{lang === 'en' ? 'What happened' : 'Qué ha pasado'}</h3><p>{selected.description}</p>
+          <h3>{lang === 'en' ? 'Applied procedure' : 'Procedimiento aplicado'}</h3>
           <div className="procedure"><b>{selected.procedure} · {selected.procedureVersion}</b><ol>{selected.steps.map(step => <li key={step}>{step}</li>)}</ol></div>
-          <h3>Propuesta de Mut</h3><div className="proposal">{selected.proposal}</div>
+          <h3>{lang === 'en' ? 'Mut proposal' : 'Propuesta de Mut'}</h3><div className="proposal">{selected.proposal}</div>
           <div className="buttons">
-            {selected.status === 'pending' ? <><button className="primary" onClick={() => onDecide(selected.id, 'approved')}>Aprobar y ejecutar</button><button onClick={() => onDecide(selected.id, 'rejected')}>Rechazar</button></> : <span className="fine">Decidido. Mut no modificará nada más.</span>}
+            {selected.status === 'pending' ? <><button className="primary" onClick={() => onDecide(selected.id, 'approved')}>{lang === 'en' ? 'Approve and run' : 'Aprobar y ejecutar'}</button><button onClick={() => onDecide(selected.id, 'rejected')}>{lang === 'en' ? 'Reject' : 'Rechazar'}</button></> : <span className="fine">Decidido. Mut no modificará nada más.</span>}
           </div>
         </article>
       ) : (
@@ -454,7 +454,7 @@ function DeskSetup({ lang, user, onDone }: { lang: Lang; user: Employee; onDone:
       <div className="onboard-top"><span className="word">muta<span>.</span></span><span>{user.name} · {dept.name} · Configuración del Despacho</span></div>
       <div className="onboard-body">
         <p className="kicker">Mut.{user.deptId}</p>
-        <h1>Configura tu Despacho.</h1>
+        <h1>{t(lang, 'desk.title')}</h1>
         <p className="lede">Soy Mut.{user.deptId}. {t(lang, 'desk.lede')}</p>
         <div className="desk-form">
           <label>{t(lang, 'desk.department')}<input value={dept.name} readOnly /></label>
@@ -473,41 +473,41 @@ function DeskSetup({ lang, user, onDone }: { lang: Lang; user: Employee; onDone:
   );
 }
 
-function TukiIntro({ user, onClose }: { user: Employee; onClose: () => void }) {
+function TukiIntro({ lang, user, onClose }: { lang: Lang; user: Employee; onClose: () => void }) {
   return (
     <div className="tuki-intro-scrim" onClick={onClose}>
       <div className="tuki-intro" onClick={event => event.stopPropagation()}>
         <img src="/tuki.png" alt="Tuki" />
-        <p className="kicker">Después de configurar tu Despacho</p>
-        <h2>Hola, {user.name}. Soy Tuki.</h2>
+        <p className="kicker">{lang === 'en' ? 'After setting up your Desk' : 'Después de configurar tu Despacho'}</p>
+        <h2>{lang === 'en' ? 'Hi' : 'Hola'}, {user.name}. {lang === 'en' ? 'I am Tuki.' : 'Soy Tuki.'}</h2>
         <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo las asignaciones de Mut.{user.deptId} ni los datos de la empresa.</p>
-        <button className="primary" onClick={onClose}>Empezar con Tuki</button>
+        <button className="primary" onClick={onClose}>{lang === 'en' ? 'Start with Tuki' : 'Empezar con Tuki'}</button>
       </div>
     </div>
   );
 }
 
-function TukiOverlay({ user, briefing, onSleep, onClose }: { user: Employee; briefing: string[]; onSleep: () => void; onClose: () => void }) {
+function TukiOverlay({ lang, user, briefing, onSleep, onClose }: { lang: Lang; user: Employee; briefing: string[]; onSleep: () => void; onClose: () => void }) {
   return (
     <div className="tuki-overlay" onClick={onClose}>
       <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
-        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>Asistente personal · {user.name}</span></div><i>solo local</i><button onClick={onClose}>Cerrar</button></div>
+        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
-          <p>Buenos días, {user.name}. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.</p>
-          {briefing.length > 0 && <div className="tuki-briefing"><b>Mientras no estabas</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
+          <p>{lang === 'en' ? `Good morning, ${user.name}. Your morning is full. I left the important things up top and the rest quiet.` : `Buenos días, ${user.name}. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.`}</p>
+          {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="tuki-msg"><b>Hoy:</b> reunión con Delta a las 10:30; respuesta a Marta antes de las 12:00; llamada a Luis a las 16:00.</div>
           <div className="tuki-msg"><b>Idea:</b> el proyecto de reposición de stock se repite cada mes. ¿Quieres que prepare una propuesta para hablarlo con Diego?</div>
           <div className="memory"><span>Prefiere mañanas sin reuniones</span><span>Delta = prioridad</span><span>No avisar después de 22:00</span></div>
           <div className="private"><b>Tuki no accede a la infraestructura.</b><br />Mut le pasa solo los resúmenes que tú autorizas. Nada de ERP, procedimientos completos ni datos de otros.</div>
         </div>
-        <div className="tuki-actions"><button onClick={onSleep}>Modo sueño</button></div>
-        <div className="composer"><span>Pídele algo a Tuki…</span><button>↑</button></div>
+        <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>
+        <div className="composer"><span>{lang === 'en' ? 'Ask Tuki for something…' : 'Pídele algo a Tuki…'}</span><button>↑</button></div>
       </aside>
     </div>
   );
 }
 
-function NewIncident({ onClose, onCreate }: { onClose: () => void; onCreate: (title: string, description: string, remote?: RemoteClassification) => void }) {
+function NewIncident({ lang, onClose, onCreate }: { lang: Lang; onClose: () => void; onCreate: (title: string, description: string, remote?: RemoteClassification) => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
@@ -531,11 +531,11 @@ function NewIncident({ onClose, onCreate }: { onClose: () => void; onCreate: (ti
   return (
     <div className="modal-scrim" onClick={onClose}>
       <form className="modal" onClick={event => event.stopPropagation()} onSubmit={submit}>
-        <p className="kicker">Mut.infra · Qwen 9B local</p><h2>Nueva incidencia</h2><p className="fine">Mut.infra la clasifica con el modelo local y la enruta al departamento. No se inventa el departamento.</p>
-        <label>Título<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
-        <label>Descripción<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
+        <p className="kicker">Mut.infra · Qwen 9B local</p><h2>{lang === 'en' ? 'New incident' : 'Nueva incidencia'}</h2><p className="fine">{lang === 'en' ? 'Mut.infra classifies it with the local model and routes it to the department. It does not invent the department.' : 'Mut.infra la clasifica con el modelo local y la enruta al departamento. No se inventa el departamento.'}</p>
+        <label>{lang === 'en' ? 'Title' : 'Título'}<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
+        <label>{lang === 'en' ? 'Description' : 'Descripción'}<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
         {error && <p className="login-error">{error}</p>}
-        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? 'Qwen 9B clasificando…' : 'Clasificar y crear'}</button><button type="button" onClick={onClose}>Cancelar</button></div>
+        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? (lang === 'en' ? 'Qwen 9B classifying…' : 'Qwen 9B clasificando…') : (lang === 'en' ? 'Classify and create' : 'Clasificar y crear')}</button><button type="button" onClick={onClose}>{lang === 'en' ? 'Cancel' : 'Cancelar'}</button></div>
         <small className="fine">Modelo local: qwen3.5:9b Q4_K_M · sin nube.</small>
       </form>
     </div>
