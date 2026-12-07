@@ -126,3 +126,22 @@ Es una guía, no un formulario obligatorio.
 3. ¿El **mapa de agentes** queda solo para administración/operaciones?
 
 Mi recomendación: Nuria en RRHH, Tuki opcional en el primer día, mapa solo para admin.
+
+
+## Antonio — IT
+
+- Empleado: **Antonio**.
+- Departamento: **IT**.
+- Rol: **Técnico de sistemas**.
+- Entra en **`Mut.it`**.
+- Onboarding específico:
+  1. Accesos: ERP, correo, ticketing y consola.
+  2. Políticas de IT: seguridad, accesos y cambios.
+  3. Procedimientos: altas, equipos, incidencias y continuidad.
+  4. Estado de sistemas: monitorización, guardias y alertas.
+- Después del onboarding, Tuki se presenta y Antonio aterriza en:
+
+> **Buenos días, Antonio.**  
+> Soy Mut.it. ¿En qué trabajamos?
+
+El selector de demo permite entrar como Nuria (RRHH) o Antonio (IT).

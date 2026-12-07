@@ -31,6 +31,41 @@ const DEPTS: Dept[] = [
   { id: 'log', name: 'Logística', blurb: 'Reparto, stock, transportistas', approver: 'Diego Salas' },
 ];
 
+type Employee = { id: 'nuria' | 'antonio'; name: string; deptId: DeptId; role: string };
+
+const USERS: Employee[] = [
+  { id: 'nuria', name: 'Nuria', deptId: 'rrhh', role: 'Administrativa' },
+  { id: 'antonio', name: 'Antonio', deptId: 'it', role: 'Técnico de sistemas' },
+];
+
+const ONBOARDING_STEPS: Record<DeptId, [string, string][]> = {
+  rrhh: [
+    ['Revisa tus accesos', 'Comprueba que puedes entrar al ERP y al correo.'],
+    ['Lee las políticas de RRHH', 'Altas, ausencias y confidencialidad.'],
+    ['Conoce tus procedimientos', 'Los despachos que puede preparar Mut.rrhh.'],
+    ['Revisa tu agenda de equipo', 'Quién aprueba y a quién preguntar.'],
+  ],
+  it: [
+    ['Revisa tus accesos', 'ERP, correo, ticketing y consola de sistemas.'],
+    ['Lee las políticas de IT', 'Seguridad, accesos y registro de cambios.'],
+    ['Conoce tus procedimientos', 'Altas, equipos, incidencias y continuidad.'],
+    ['Revisa el estado de los sistemas', 'Monitorización, guardias y alertas abiertas.'],
+  ],
+  atc: [
+    ['Revisa tus accesos', 'CRM, pedidos y consola de atención.'],
+    ['Lee las políticas de ATC', 'SLA, devoluciones y trato al cliente.'],
+    ['Conoce tus procedimientos', 'Los despachos que prepara Mut.atc.'],
+    ['Revisa tu agenda de equipo', 'Quién aprueba y a quién escalar.'],
+  ],
+  log: [
+    ['Revisa tus accesos', 'WMS, transportistas y seguimiento.'],
+    ['Lee las políticas de Logística', 'Reparto, stock y proveedores.'],
+    ['Conoce tus procedimientos', 'Los despachos que prepara Mut.log.'],
+    ['Revisa el estado del almacén', 'Stock crítico y entregas abiertas.'],
+  ],
+};
+
+
 const SEED: Incident[] = [
   {
     id: 'inc_1', title: 'Marta Ruiz no puede entrar al ERP', system: 'ERP',
@@ -110,10 +145,12 @@ function load() {
 
 export default function App() {
   const [state, setState] = useState(load);
-  const [onboarded, setOnboarded] = useState(() => localStorage.getItem('muta-v2-onboarded') === '1');
+  const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-user') ?? '');
+  const user = USERS.find(item => item.id === userId);
+  const [onboarded, setOnboarded] = useState(() => user ? localStorage.getItem(`muta-v2-onboarded-${user.id}`) === '1' : false);
   const [intro, setIntro] = useState(false);
   const [page, setPage] = useState<'home' | 'dept'>('dept');
-  const [deptId, setDeptId] = useState<DeptId>('rrhh');
+  const [deptId, setDeptId] = useState<DeptId>(user?.deptId ?? 'rrhh');
   const [selectedId, setSelectedId] = useState<string>('');
   const [tuki, setTuki] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
@@ -164,8 +201,11 @@ export default function App() {
     if (c.dept) openDept(c.dept);
   }
 
+  if (!user) {
+    return <UserSelect onSelect={(selected) => { localStorage.setItem('muta-v2-user', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(localStorage.getItem(`muta-v2-onboarded-${selected.id}`) === '1'); setPage('dept'); }} />;
+  }
   if (!onboarded) {
-    return <Onboarding onDone={() => { setOnboarded(true); localStorage.setItem('muta-v2-onboarded', '1'); setDeptId('rrhh'); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
+    return <Onboarding user={user} onDone={() => { setOnboarded(true); localStorage.setItem(`muta-v2-onboarded-${user.id}`, '1'); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
   }
 
   return (
@@ -174,8 +214,8 @@ export default function App() {
         <div className="brand"><span className="mark"><i /></span><span className="word">muta<span>.</span></span></div>
         <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
         <nav>
-          <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>Mi Mut · RRHH</button>
-          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Despachos <b>{counts('rrhh')}</b></button>
+          <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>Mi Mut · {dept.name}</button>
+          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Despachos <b>{counts(dept.id)}</b></button>
           <button onClick={() => setPage('dept')}>Procedimientos</button>
         </nav>
         <div className="rail-foot"><span>Mut · Tuki</span><span>v2</span></div>
@@ -221,23 +261,23 @@ export default function App() {
             <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
           </section>
         ) : (
-          <DepartmentView dept={dept} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
+          <DepartmentView dept={dept} user={user} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
         )}
       </main>
 
       <button className="tuki-trigger" onClick={() => setTuki(true)}>
         <img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Tu asistente personal</small></span>
       </button>
-      {tuki && <TukiOverlay onClose={() => setTuki(false)} />}
-      {intro && <TukiIntro onClose={() => setIntro(false)} />}
+      {tuki && <TukiOverlay user={user} onClose={() => setTuki(false)} />}
+      {intro && <TukiIntro user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
 }
 
-function DepartmentView({ dept, incidents, selected, onSelect, onDecide, onHome }: {
-  dept: Dept; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void;
+function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, onHome }: {
+  dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void;
 }) {
   return (
     <div className="dept-view">
@@ -271,8 +311,8 @@ function DepartmentView({ dept, incidents, selected, onSelect, onDecide, onHome 
       ) : (
         <div className="incident-detail mut-welcome">
           <p className="kicker">Tu Mut</p>
-          <h1>Buenos días, Nuria.</h1>
-          <p className="lede">Soy Mut.rrhh. ¿En qué trabajamos?</p>
+          <h1>Buenos días, {user.name}.</h1>
+          <p className="lede">Soy Mut.{dept.id}. ¿En qué trabajamos?</p>
           <div className="welcome-summary"><b>Hoy</b><span>{incidents.length} {incidents.length === 1 ? 'despacho' : 'despachos'} · 1 espera tu OK</span></div>
           <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>Ver mis despachos</button><button>Revisar procedimientos</button></div>
         </div>
@@ -287,8 +327,8 @@ function DepartmentView({ dept, incidents, selected, onSelect, onDecide, onHome 
           </>
         ) : (
           <>
-            <h3>Tu Mut</h3><div className="side-card"><p><b>Mut.rrhh</b><br/>Tu Mut de RRHH.</p></div>
-            <h3>Tu rol</h3><div className="side-card"><p>Administrativa · RRHH</p></div>
+            <h3>Tu Mut</h3><div className="side-card"><p><b>Mut.{dept.id}</b><br/>Tu Mut de {dept.name}.</p></div>
+            <h3>Tu rol</h3><div className="side-card"><p>{user.role} · {dept.name}</p></div>
             <h3>Primer día</h3><div className="side-card"><p>Onboarding completado. Tuki ya está disponible.</p></div>
           </>
         )}
@@ -297,22 +337,39 @@ function DepartmentView({ dept, incidents, selected, onSelect, onDecide, onHome 
   );
 }
 
-function Onboarding({ onDone }: { onDone: () => void }) {
+function UserSelect({ onSelect }: { onSelect: (user: Employee) => void }) {
+  return (
+    <div className="user-select">
+      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>Demo · Aurora Suministros</span></div>
+      <div className="user-select-body">
+        <p className="kicker">Entrar en Muta</p>
+        <h1>¿Quién entra?</h1>
+        <p className="lede">Cada empleado entra directamente en su Mut de departamento.</p>
+        <div className="user-cards">
+          {USERS.map(user => (
+            <button className="user-card" key={user.id} onClick={() => onSelect(user)}>
+              <img src={user.deptId === 'it' ? '/mut.png' : '/mut-face.png'} alt="" />
+              <span><b>{user.name}</b><small>{user.role} · {DEPTS.find(d => d.id === user.deptId)?.name}</small></span>
+              <i>Entrar →</i>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Onboarding({ user, onDone }: { user: Employee; onDone: () => void }) {
   const [done, setDone] = useState<number[]>([]);
-  const steps = [
-    ['Revisa tus accesos', 'Comprueba que puedes entrar al ERP y al correo.'],
-    ['Lee las políticas de RRHH', 'Altas, ausencias y confidencialidad.'],
-    ['Conoce tus procedimientos', 'Los despachos que puede preparar Mut.rrhh.'],
-    ['Revisa tu agenda de equipo', 'Quién aprueba y a quién preguntar.'],
-  ];
+  const steps = ONBOARDING_STEPS[user.deptId];
   const toggle = (index: number) => setDone(prev => prev.includes(index) ? prev.filter(i => i !== index) : [...prev, index]);
   return (
     <div className="onboard">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>Nuria · RRHH · Administrativa</span></div>
+      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>{user.name} · {DEPTS.find(d => d.id === user.deptId)?.name} · {user.role}</span></div>
       <div className="onboard-body">
         <p className="kicker">Tu primer día</p>
-        <h1>Buenos días, Nuria.</h1>
-        <p className="lede">Soy <b>Mut.rrhh</b>, tu Mut de RRHH. Antes de empezar, deja tu primer día en orden.</p>
+        <h1>Buenos días, {user.name}.</h1>
+        <p className="lede">Soy <b>Mut.{user.deptId}</b>, tu Mut de {DEPTS.find(d => d.id === user.deptId)?.name}. Antes de empezar, deja tu primer día en orden.</p>
         <div className="onboard-steps">
           {steps.map(([title, text], index) => (
             <button className={`onboard-step ${done.includes(index) ? 'done' : ''}`} key={title} onClick={() => toggle(index)}>
@@ -322,7 +379,7 @@ function Onboarding({ onDone }: { onDone: () => void }) {
           ))}
         </div>
         <button className="primary" disabled={done.length !== steps.length} onClick={onDone}>
-          {done.length === steps.length ? 'Empezar a trabajar con Mut.rrhh' : `Marca los ${steps.length} pasos para continuar`}
+          {done.length === steps.length ? `Empezar a trabajar con Mut.${user.deptId}` : `Marca los ${steps.length} pasos para continuar`}
         </button>
       </div>
       <div className="onboard-foot">Tuki se presentará cuando termines.</div>
@@ -330,27 +387,27 @@ function Onboarding({ onDone }: { onDone: () => void }) {
   );
 }
 
-function TukiIntro({ onClose }: { onClose: () => void }) {
+function TukiIntro({ user, onClose }: { user: Employee; onClose: () => void }) {
   return (
     <div className="tuki-intro-scrim" onClick={onClose}>
       <div className="tuki-intro" onClick={event => event.stopPropagation()}>
         <img src="/tuki.png" alt="Tuki" />
         <p className="kicker">Después del onboarding</p>
-        <h2>Hola, Nuria. Soy Tuki.</h2>
-        <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo los despachos de Mut.rrhh ni los datos de la empresa.</p>
+        <h2>Hola, {user.name}. Soy Tuki.</h2>
+        <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo los despachos de Mut.{user.deptId} ni los datos de la empresa.</p>
         <button className="primary" onClick={onClose}>Empezar con Tuki</button>
       </div>
     </div>
   );
 }
 
-function TukiOverlay({ onClose }: { onClose: () => void }) {
+function TukiOverlay({ user, onClose }: { user: Employee; onClose: () => void }) {
   return (
     <div className="tuki-overlay" onClick={onClose}>
       <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
-        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>Asistente personal · Nuria</span></div><i>solo local</i><button onClick={onClose}>Á—</button></div>
+        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>Asistente personal · {user.name}</span></div><i>solo local</i><button onClick={onClose}>Cerrar</button></div>
         <div className="tuki-body">
-          <p>Buenos días, Nuria. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.</p>
+          <p>Buenos días, {user.name}. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.</p>
           <div className="tuki-msg"><b>Hoy:</b> reunión con Delta a las 10:30; respuesta a Marta antes de las 12:00; llamada a Luis a las 16:00.</div>
           <div className="tuki-msg"><b>Idea:</b> el proyecto de reposición de stock se repite cada mes. ¿Quieres que prepare una propuesta para hablarlo con Diego?</div>
           <div className="memory"><span>Prefiere mañanas sin reuniones</span><span>Delta = prioridad</span><span>No avisar después de 22:00</span></div>
