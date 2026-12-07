@@ -410,6 +410,7 @@ function DepartmentView({ lang, dept, user, incidents, selected, onSelect, onDec
 function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLang: (lang: Lang) => void; theme: 'light' | 'dark'; setTheme: (theme: 'light' | 'dark') => void; onLogin: (user: Employee) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [googleInfo, setGoogleInfo] = useState(false);
   const [error, setError] = useState('');
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -431,6 +432,11 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
             <label>{t(lang, 'login.password')}<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
             {error && <p className="login-error">{error}</p>}
             <button className="primary" type="submit">{t(lang, 'login.enter')}</button>
+            <div className="login-divider"><span>{lang === 'en' ? 'or' : 'o'}</span></div>
+            <button type="button" className="google-btn" onClick={() => setGoogleInfo(true)}>
+              <span className="google-g">G</span>{lang === 'en' ? 'Continue with Google' : 'Continuar con Google'}
+            </button>
+            {googleInfo && <p className="google-setup">{lang === 'en' ? 'Google OAuth is not configured yet. We need a client_id to create a real session. No account has been connected.' : 'Google OAuth aún no está configurado. Falta el client_id para crear una sesión real. No se ha conectado ninguna cuenta.'}</p>}
             <small>{t(lang, 'login.note')}</small>
           </form>
         </div>
