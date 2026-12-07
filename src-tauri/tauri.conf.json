@@ -1,0 +1,54 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Muta",
+  "version": "1.0.0",
+  "identifier": "house.substanze.muta2",
+  "build": {
+    "beforeDevCommand": "pnpm start",
+    "devUrl": "http://127.0.0.1:4700",
+    "beforeBuildCommand": "pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Muta",
+        "width": 1440,
+        "height": 920,
+        "minWidth": 1100,
+        "minHeight": 720,
+        "resizable": true,
+        "center": true,
+        "decorations": true,
+        "backgroundColor": "#f4f0e8",
+        "url": "http://127.0.0.1:4700"
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "binaries/muta-server"
+    ],
+    "resources": [
+      "runtime/server.cjs",
+      "runtime/dist/assets/index-CaJK3I-u.css",
+      "runtime/dist/assets/index-dtyPn74c.js",
+      "runtime/dist/fonts/space-grotesk.woff2",
+      "runtime/dist/index.html",
+      "runtime/dist/mut-face.png",
+      "runtime/dist/mut.png",
+      "runtime/dist/tuki.png"
+    ]
+  }
+}

@@ -4,8 +4,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(__dirname, '..');
+const CURRENT_DIR = typeof __filename !== 'undefined' ? path.dirname(__filename) : path.dirname(fileURLToPath(import.meta.url));
+const ROOT = process.env.MUTA_ROOT || path.resolve(CURRENT_DIR, '..');
 const DIST = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 4700);
 const OLLAMA = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
