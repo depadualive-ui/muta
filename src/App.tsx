@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { t, type Lang } from './i18n';
 import './styles.css';
 
 type DeptId = 'rrhh' | 'it' | 'atc' | 'log';
@@ -120,6 +121,8 @@ function load() {
 
 export default function App() {
   const [state, setState] = useState(load);
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('muta-v2-lang') === 'en' ? 'en' : 'es'));
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('muta-v2-theme') === 'dark' ? 'dark' : 'light'));
   const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
   const user = USERS.find(item => item.id === userId);
   const [onboarded, setOnboarded] = useState(() => user ? Boolean(localStorage.getItem(`muta-v2-desk-${user.id}`)) : false);
@@ -136,6 +139,7 @@ export default function App() {
   const [toast, setToast] = useState('');
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
+  useEffect(() => { localStorage.setItem('muta-v2-lang', lang); localStorage.setItem('muta-v2-theme', theme); document.documentElement.lang = lang; document.documentElement.dataset.theme = theme; }, [lang, theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3500); return () => clearTimeout(t); }, [toast]);
 
   const dept = DEPTS.find(item => item.id === deptId)!;
@@ -261,10 +265,10 @@ export default function App() {
   }
 
   if (!user) {
-    return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
+    return <Login lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
   }
   if (!onboarded) {
-    return <DeskSetup user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); void fetch('/api/desk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id, start: config.start, end: config.end }) }).catch(() => {}); setDesk(config); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
+    return <DeskSetup lang={lang} user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); void fetch('/api/desk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id, start: config.start, end: config.end }) }).catch(() => {}); setDesk(config); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
   }
 
   return (
@@ -273,11 +277,11 @@ export default function App() {
         <div className="brand"><span className="mark"><i /></span><span className="word">muta<span>.</span></span></div>
         <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
         <nav>
-          <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>Mi Mut · {dept.name}</button>
-          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Asignaciones <b>{counts(dept.id)}</b></button>
-          <button onClick={() => setPage('dept')}>Procedimientos</button>
+          <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>{t(lang, 'nav.mut')} · {dept.name}</button>
+          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>{t(lang, 'nav.assignments')} <b>{counts(dept.id)}</b></button>
+          <button onClick={() => setPage('dept')}>{t(lang, 'nav.procedures')}</button>
         </nav>
-        <div className="rail-foot"><span>{user.name} · {dept.name}</span><button onClick={logout}>Desconectar</button></div>
+        <div className="rail-foot"><div className="prefs"><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{lang === 'es' ? 'EN' : 'ES'}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀' : '☾'}</button></div><span>{user.name} · {dept.name}</span><button onClick={logout}>{t(lang, 'nav.disconnect')}</button></div>
       </aside>
 
       <main className="main">
@@ -320,7 +324,7 @@ export default function App() {
             <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
           </section>
         ) : (
-          <DepartmentView dept={dept} user={user} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
+          <DepartmentView lang={lang} dept={dept} user={user} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
         )}
       </main>
 
@@ -342,8 +346,8 @@ export default function App() {
   );
 }
 
-function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, onHome, onNew }: {
-  dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
+function DepartmentView({ lang, dept, user, incidents, selected, onSelect, onDecide, onHome, onNew }: {
+  lang: Lang; dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
 }) {
   return (
     <div className="dept-view">
@@ -377,10 +381,10 @@ function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, o
       ) : (
         <div className="incident-detail mut-welcome">
           <p className="kicker">Tu Mut</p>
-          <h1>Buenos días, {user.name}.</h1>
-          <p className="lede">Soy Mut.{dept.id}. ¿En qué trabajamos?</p>
-          <div className="welcome-summary"><b>Hoy</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · 1 espera tu OK</span></div>
-          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>Ver mis asignaciones</button><button>Revisar procedimientos</button></div>
+          <h1>{t(lang, 'mut.greeting')}, {user.name}.</h1>
+          <p className="lede">Soy Mut.{dept.id}. {t(lang, 'mut.question')}</p>
+          <div className="welcome-summary"><b>{t(lang, 'mut.today')}</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · 1 espera tu OK</span></div>
+          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>{t(lang, 'mut.see')}</button><button>{t(lang, 'mut.review')}</button></div>
         </div>
       )}
       <aside className="context">
@@ -403,7 +407,7 @@ function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, o
   );
 }
 
-function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
+function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLang: (lang: Lang) => void; theme: 'light' | 'dark'; setTheme: (theme: 'light' | 'dark') => void; onLogin: (user: Employee) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -416,18 +420,18 @@ function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
   }
   return (
     <div className="login">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>Acceso de empleados · Aurora Suministros</span></div>
+      <div className="onboard-top"><span className="word">muta<span>.</span></span><span className="prefs"><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{t(lang, 'lang.en')}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? t(lang, 'theme.light') : t(lang, 'theme.dark')}</button><span>{t(lang, 'app.access')} · Aurora Suministros</span></span></div>
       <div className="login-body login-solo">
         <div>
-          <p className="kicker">Tu empresa</p>
-          <h1>Entra en tu Mut.</h1>
-          <p className="lede">Muta te lleva directamente al Mut de tu departamento. No hay que elegir nada.</p>
+          <p className="kicker">{t(lang, 'login.kicker')}</p>
+          <h1>{t(lang, 'login.title')}</h1>
+          <p className="lede">{t(lang, 'login.lede')}</p>
           <form className="login-form" onSubmit={submit}>
-            <label>Correo de empresa<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
-            <label>Contraseña<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
+            <label>{t(lang, 'login.email')}<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
+            <label>{t(lang, 'login.password')}<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
             {error && <p className="login-error">{error}</p>}
-            <button className="primary" type="submit">Entrar</button>
-            <small>Acceso local de demostración. En producción se usará SSO de la empresa.</small>
+            <button className="primary" type="submit">{t(lang, 'login.enter')}</button>
+            <small>{t(lang, 'login.note')}</small>
           </form>
         </div>
 
@@ -436,7 +440,7 @@ function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
   );
 }
 
-function DeskSetup({ user, onDone }: { user: Employee; onDone: (config: DeskConfig) => void }) {
+function DeskSetup({ lang, user, onDone }: { lang: Lang; user: Employee; onDone: (config: DeskConfig) => void }) {
   const [role, setRole] = useState(user.role);
   const [start, setStart] = useState('09:00');
   const [end, setEnd] = useState('18:00');
@@ -451,18 +455,18 @@ function DeskSetup({ user, onDone }: { user: Employee; onDone: (config: DeskConf
       <div className="onboard-body">
         <p className="kicker">Mut.{user.deptId}</p>
         <h1>Configura tu Despacho.</h1>
-        <p className="lede">Soy Mut.{user.deptId}. Antes de asignarte trabajo, dime cómo quieres que sea tu espacio.</p>
+        <p className="lede">Soy Mut.{user.deptId}. {t(lang, 'desk.lede')}</p>
         <div className="desk-form">
-          <label>Departamento<input value={dept.name} readOnly /></label>
-          <label>Puesto<input value={role} onChange={event => setRole(event.target.value)} /></label>
+          <label>{t(lang, 'desk.department')}<input value={dept.name} readOnly /></label>
+          <label>{t(lang, 'desk.role')}<input value={role} onChange={event => setRole(event.target.value)} /></label>
           <div className="desk-row">
-            <label>Empiezo<input type="time" value={start} onChange={event => setStart(event.target.value)} /></label>
-            <label>Termino<input type="time" value={end} onChange={event => setEnd(event.target.value)} /></label>
+            <label>{t(lang, 'desk.start')}<input type="time" value={start} onChange={event => setStart(event.target.value)} /></label>
+            <label>{t(lang, 'desk.end')}<input type="time" value={end} onChange={event => setEnd(event.target.value)} /></label>
           </div>
-          <div className="desk-modules"><span>Qué quieres en tu Despacho</span>{['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos'].map(module => <button type="button" className={modules.includes(module) ? 'on' : ''} key={module} onClick={() => toggle(module)}>{modules.includes(module) ? '✓ ' : ''}{module}</button>)}</div>
+          <div className="desk-modules"><span>{t(lang, 'desk.modules')}</span>{['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos'].map(module => <button type="button" className={modules.includes(module) ? 'on' : ''} key={module} onClick={() => toggle(module)}>{modules.includes(module) ? '✓ ' : ''}{module}</button>)}</div>
         </div>
-        <button className="primary" onClick={() => onDone({ department: user.deptId, role, start, end, modules })}>Guardar Despacho</button>
-        <p className="fine">Después de guardar, Mut empieza a trabajar y se presenta Tuki.</p>
+        <button className="primary" onClick={() => onDone({ department: user.deptId, role, start, end, modules })}>{t(lang, 'desk.save')}</button>
+        <p className="fine">{t(lang, 'desk.note')}</p>
       </div>
       <div className="onboard-foot">Tu Mut usará este horario para saber cuándo estás disponible.</div>
     </div>
