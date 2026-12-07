@@ -87,3 +87,11 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .login-demo p:last-child{font-size:9px;color:var(--graphite);margin:12px 0 0}.login-demo code{font:9px var(--mono);color:var(--celeste)}
 .rail-foot button{border:0;background:none;font:8px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--graphite);padding:0}.rail-foot button:hover{color:var(--ink)}
 @media(max-width:800px){.login{padding:18px}.login-body{grid-template-columns:1fr;gap:20px}.login-demo{order:-1}}
+
+
+.desk-form{max-width:620px;margin:18px 0 16px;border:1px solid var(--line);background:var(--paper2);padding:14px}
+.desk-form label{display:block;margin-bottom:10px;font:8.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--graphite)}
+.desk-form input{display:block;width:100%;margin-top:5px;border:1px solid var(--line);background:var(--paper);border-radius:5px;padding:8px 9px;font-size:12px}.desk-form input[readonly]{color:var(--graphite)}
+.desk-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.desk-modules{border-top:1px solid var(--line);margin-top:4px;padding-top:10px}.desk-modules>span{display:block;font:8.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--graphite);margin-bottom:7px}
+.desk-modules button{border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:5px 9px;font-size:9px;margin:0 5px 5px 0;color:var(--graphite)}.desk-modules button.on{color:var(--celeste);border-color:color-mix(in srgb,var(--celeste) 30%,var(--line));background:color-mix(in srgb,var(--celeste) 6%,transparent)}

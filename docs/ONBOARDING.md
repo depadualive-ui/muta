@@ -165,3 +165,31 @@ Mi recomendación: Nuria en RRHH, Tuki opcional en el primer día, mapa solo par
 > Soy Mut.it. ¿En qué trabajamos?
 
 El selector de demo permite entrar como Nuria (RRHH) o Antonio (IT).
+
+
+## Configuración del Despacho
+
+Después del primer login, Mut recibe al empleado y le pide:
+
+- departamento (viene del directorio);
+- puesto;
+- hora de inicio y fin;
+- módulos: Asignaciones, KPIs, Agenda y Procedimientos.
+
+Al guardar:
+
+1. El Despacho queda configurado.
+2. Mut empieza a trabajar.
+3. Tuki se presenta.
+4. Los siguientes inicios de sesión van directos al Despacho.
+
+## Desconectar
+
+El botón **Desconectar** del rail:
+
+- cierra la sesión;
+- libera la memoria de sesión;
+- permite entrar con otro usuario;
+- conserva la configuración del Despacho para el mismo usuario.
+
+Verificado: tras desconectar, la sesión se borra y el Despacho sigue configurado; al volver a entrar no se repite la configuración.

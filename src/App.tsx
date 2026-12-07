@@ -32,39 +32,12 @@ const DEPTS: Dept[] = [
 ];
 
 type Employee = { id: 'nuria' | 'antonio'; name: string; deptId: DeptId; role: string; email: string; password: string };
+type DeskConfig = { department: DeptId; role: string; start: string; end: string; modules: string[] };
 
 const USERS: Employee[] = [
   { id: 'nuria', name: 'Nuria', deptId: 'rrhh', role: 'Administrativa', email: 'nuria@aurora.es', password: 'muta' },
   { id: 'antonio', name: 'Antonio', deptId: 'it', role: 'Técnico de sistemas', email: 'antonio@aurora.es', password: 'muta' },
 ];
-
-const ONBOARDING_STEPS: Record<DeptId, [string, string][]> = {
-  rrhh: [
-    ['Revisa tus accesos', 'Comprueba que puedes entrar al ERP y al correo.'],
-    ['Lee las políticas de RRHH', 'Altas, ausencias y confidencialidad.'],
-    ['Conoce tus procedimientos', 'Las asignaciones que puede preparar Mut.rrhh.'],
-    ['Revisa tu agenda de equipo', 'Quién aprueba y a quién preguntar.'],
-  ],
-  it: [
-    ['Revisa tus accesos', 'ERP, correo, ticketing y consola de sistemas.'],
-    ['Lee las políticas de IT', 'Seguridad, accesos y registro de cambios.'],
-    ['Conoce tus procedimientos', 'Altas, equipos, incidencias y continuidad.'],
-    ['Revisa el estado de los sistemas', 'Monitorización, guardias y alertas abiertas.'],
-  ],
-  atc: [
-    ['Revisa tus accesos', 'CRM, pedidos y consola de atención.'],
-    ['Lee las políticas de ATC', 'SLA, devoluciones y trato al cliente.'],
-    ['Conoce tus procedimientos', 'Las asignaciones que prepara Mut.atc.'],
-    ['Revisa tu agenda de equipo', 'Quién aprueba y a quién escalar.'],
-  ],
-  log: [
-    ['Revisa tus accesos', 'WMS, transportistas y seguimiento.'],
-    ['Lee las políticas de Logística', 'Reparto, stock y proveedores.'],
-    ['Conoce tus procedimientos', 'Las asignaciones que prepara Mut.log.'],
-    ['Revisa el estado del almacén', 'Stock crítico y entregas abiertas.'],
-  ],
-};
-
 
 const SEED: Incident[] = [
   {
@@ -147,7 +120,7 @@ export default function App() {
   const [state, setState] = useState(load);
   const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
   const user = USERS.find(item => item.id === userId);
-  const [onboarded, setOnboarded] = useState(() => user ? localStorage.getItem(`muta-v2-onboarded-${user.id}`) === '1' : false);
+  const [onboarded, setOnboarded] = useState(() => user ? Boolean(localStorage.getItem(`muta-v2-desk-${user.id}`)) : false);
   const [intro, setIntro] = useState(false);
   const [page, setPage] = useState<'home' | 'dept'>('dept');
   const [deptId, setDeptId] = useState<DeptId>(user?.deptId ?? 'rrhh');
@@ -212,10 +185,10 @@ export default function App() {
   }
 
   if (!user) {
-    return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(localStorage.getItem(`muta-v2-onboarded-${selected.id}`) === '1'); setPage('dept'); }} />;
+    return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setPage('dept'); }} />;
   }
   if (!onboarded) {
-    return <Onboarding user={user} onDone={() => { setOnboarded(true); localStorage.setItem(`muta-v2-onboarded-${user.id}`, '1'); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
+    return <DeskSetup user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
   }
 
   return (
@@ -228,7 +201,7 @@ export default function App() {
           <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Asignaciones <b>{counts(dept.id)}</b></button>
           <button onClick={() => setPage('dept')}>Procedimientos</button>
         </nav>
-        <div className="rail-foot"><span>{user.name} · {dept.name}</span><button onClick={logout}>Salir</button></div>
+        <div className="rail-foot"><span>{user.name} · {dept.name}</span><button onClick={logout}>Desconectar</button></div>
       </aside>
 
       <main className="main">
@@ -385,30 +358,35 @@ function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
   );
 }
 
-function Onboarding({ user, onDone }: { user: Employee; onDone: () => void }) {
-  const [done, setDone] = useState<number[]>([]);
-  const steps = ONBOARDING_STEPS[user.deptId];
-  const toggle = (index: number) => setDone(prev => prev.includes(index) ? prev.filter(i => i !== index) : [...prev, index]);
+function DeskSetup({ user, onDone }: { user: Employee; onDone: (config: DeskConfig) => void }) {
+  const [role, setRole] = useState(user.role);
+  const [start, setStart] = useState('09:00');
+  const [end, setEnd] = useState('18:00');
+  const [modules, setModules] = useState<string[]>(['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos']);
+  const dept = DEPTS.find(item => item.id === user.deptId)!;
+  function toggle(module: string) {
+    setModules(prev => prev.includes(module) ? prev.filter(item => item !== module) : [...prev, module]);
+  }
   return (
     <div className="onboard">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>{user.name} · {DEPTS.find(d => d.id === user.deptId)?.name} · {user.role}</span></div>
+      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>{user.name} · {dept.name} · Configuración del Despacho</span></div>
       <div className="onboard-body">
-        <p className="kicker">Tu primer día</p>
-        <h1>Buenos días, {user.name}.</h1>
-        <p className="lede">Soy <b>Mut.{user.deptId}</b>, tu Mut de {DEPTS.find(d => d.id === user.deptId)?.name}. Antes de empezar, deja tu primer día en orden.</p>
-        <div className="onboard-steps">
-          {steps.map(([title, text], index) => (
-            <button className={`onboard-step ${done.includes(index) ? 'done' : ''}`} key={title} onClick={() => toggle(index)}>
-              <span>{done.includes(index) ? '✓' : String(index + 1).padStart(2, '0')}</span>
-              <div><b>{title}</b><p>{text}</p></div>
-            </button>
-          ))}
+        <p className="kicker">Mut.{user.deptId}</p>
+        <h1>Configura tu Despacho.</h1>
+        <p className="lede">Soy Mut.{user.deptId}. Antes de asignarte trabajo, dime cómo quieres que sea tu espacio.</p>
+        <div className="desk-form">
+          <label>Departamento<input value={dept.name} readOnly /></label>
+          <label>Puesto<input value={role} onChange={event => setRole(event.target.value)} /></label>
+          <div className="desk-row">
+            <label>Empiezo<input type="time" value={start} onChange={event => setStart(event.target.value)} /></label>
+            <label>Termino<input type="time" value={end} onChange={event => setEnd(event.target.value)} /></label>
+          </div>
+          <div className="desk-modules"><span>Qué quieres en tu Despacho</span>{['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos'].map(module => <button type="button" className={modules.includes(module) ? 'on' : ''} key={module} onClick={() => toggle(module)}>{modules.includes(module) ? '✓ ' : ''}{module}</button>)}</div>
         </div>
-        <button className="primary" disabled={done.length !== steps.length} onClick={onDone}>
-          {done.length === steps.length ? `Empezar a trabajar con Mut.${user.deptId}` : `Marca los ${steps.length} pasos para continuar`}
-        </button>
+        <button className="primary" onClick={() => onDone({ department: user.deptId, role, start, end, modules })}>Guardar Despacho</button>
+        <p className="fine">Después de guardar, Mut empieza a trabajar y se presenta Tuki.</p>
       </div>
-      <div className="onboard-foot">Tuki se presentará cuando termines.</div>
+      <div className="onboard-foot">Tu Mut usará este horario para saber cuándo estás disponible.</div>
     </div>
   );
 }
@@ -418,7 +396,7 @@ function TukiIntro({ user, onClose }: { user: Employee; onClose: () => void }) {
     <div className="tuki-intro-scrim" onClick={onClose}>
       <div className="tuki-intro" onClick={event => event.stopPropagation()}>
         <img src="/tuki.png" alt="Tuki" />
-        <p className="kicker">Después del onboarding</p>
+        <p className="kicker">Después de configurar tu Despacho</p>
         <h2>Hola, {user.name}. Soy Tuki.</h2>
         <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo las asignaciones de Mut.{user.deptId} ni los datos de la empresa.</p>
         <button className="primary" onClick={onClose}>Empezar con Tuki</button>
