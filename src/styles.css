@@ -115,9 +115,9 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 
 /* Fondo de doodles Mut/Tuki */
-.page, .login, .onboard, .user-select { background-color: var(--paper); background-image: url('/pattern-light.svg'); background-size: 440px 440px; }
+.page, .login, .onboard, .user-select { background-color: var(--paper); background-image: url('/pattern-muta-light.png'); background-size: 900px 900px; }
 [data-theme="dark"] .page,
 [data-theme="dark"] .login,
 [data-theme="dark"] .onboard,
-[data-theme="dark"] .user-select { background-image: url('/pattern-dark.svg'); }
+[data-theme="dark"] .user-select { background-image: url('/pattern-muta-dark.png'); }
 .rail, .top, .card, .dept, .incident-item, .dept-list, .incident-detail, .context, .tuki-panel, .modal { background-image: none; }
