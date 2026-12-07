@@ -109,7 +109,7 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 [data-theme="dark"]{--paper:#0d1117;--paper2:#151b24;--ink:#f4f0e8;--celeste:#7aa7ff;--glaciar:#8ccbff;--graphite:#9aa4b2;--line:#2a3442}
 [data-theme="dark"] .tuki-trigger,[data-theme="dark"] .tuki-sleep{background:#151b24;color:#f4f0e8}
-[data-theme="dark"] .login-body,[data-theme="dark"] .onboard{background:var(--paper)}
+[data-theme="dark"] .onboard{background:var(--paper)}
 .prefs{display:flex;gap:5px;align-items:center}.prefs button{border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:3px 7px;font:8px var(--mono);color:var(--graphite)}
 .rail-foot{flex-wrap:wrap;gap:6px}.rail-foot .prefs{width:100%;justify-content:flex-start}
 
