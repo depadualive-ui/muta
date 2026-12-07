@@ -124,6 +124,7 @@ export default function App() {
   const [onboarded, setOnboarded] = useState(() => user ? Boolean(localStorage.getItem(`muta-v2-desk-${user.id}`)) : false);
   const [desk, setDesk] = useState<DeskConfig | null>(() => { if (!user) return null; try { return JSON.parse(localStorage.getItem(`muta-v2-desk-${user.id}`) || 'null') as DeskConfig | null; } catch { return null; } });
   const [sleeping, setSleeping] = useState(false);
+  const [serverInside, setServerInside] = useState<boolean | null>(null);
   const [briefing, setBriefing] = useState<string[]>(() => { if (!user) return []; try { return JSON.parse(localStorage.getItem(`muta-v2-briefing-${user.id}`) || '[]') as string[]; } catch { return []; } });
   const [intro, setIntro] = useState(false);
   const [page, setPage] = useState<'home' | 'dept'>('dept');
@@ -145,6 +146,7 @@ export default function App() {
   function counts(id: DeptId) { return state.incidents.filter(item => item.dept === id && item.status === 'pending').length; }
 
   function inWorkHours() {
+    if (serverInside !== null) return serverInside;
     if (!desk) return false;
     const [sh, sm] = desk.start.split(':').map(Number);
     const [eh, em] = desk.end.split(':').map(Number);
@@ -161,14 +163,14 @@ export default function App() {
       const [eh, em] = desk.end.split(':').map(Number);
       const now = new Date();
       const minutes = now.getHours() * 60 + now.getMinutes();
-      const inside = minutes >= sh * 60 + sm && minutes < eh * 60 + em;
+      const inside = serverInside ?? (minutes >= sh * 60 + sm && minutes < eh * 60 + em);
       if (!inside && !sleeping) enterSleep();
       if (inside && sleeping) { setSleeping(false); setTuki(true); }
     };
     const timer = setInterval(check, 30_000);
     check();
     return () => clearInterval(timer);
-  }, [desk, sleeping, state.incidents]);
+  }, [desk, sleeping, state.incidents, serverInside]);
 
 
   function enterSleep() {
@@ -181,6 +183,22 @@ export default function App() {
     setSleeping(true);
     setTuki(false);
   }
+
+  useEffect(() => {
+    if (!user || !desk) return;
+    let active = true;
+    const sync = async () => {
+      try {
+        const response = await fetch(`/api/schedule/status?user=${encodeURIComponent(user.id)}`);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (active && data.configured) setServerInside(Boolean(data.inside));
+      } catch { /* fallback local */ }
+    };
+    void sync();
+    const timer = setInterval(sync, 30_000);
+    return () => { active = false; clearInterval(timer); };
+  }, [user?.id, desk?.start, desk?.end]);
 
   function openDept(id: DeptId) {
     setDeptId(id);
@@ -223,6 +241,7 @@ export default function App() {
     setOnboarded(false);
     setDesk(null);
     setSleeping(false);
+    setServerInside(null);
     setBriefing([]);
     setTuki(false);
     setIntro(false);
@@ -234,7 +253,7 @@ export default function App() {
     return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
   }
   if (!onboarded) {
-    return <DeskSetup user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); setDesk(config); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
+    return <DeskSetup user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); void fetch('/api/desk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id, start: config.start, end: config.end }) }).catch(() => {}); setDesk(config); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
   }
 
   return (

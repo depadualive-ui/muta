@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const CURRENT_DIR = typeof __filename !== 'undefined' ? path.dirname(__filename) : path.dirname(fileURLToPath(import.meta.url));
@@ -10,10 +11,31 @@ const DIST = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 4700);
 const OLLAMA = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
 const MODEL = process.env.LOCAL_MODEL || 'qwen3.5:9b-unsloth-q4_k_m';
+const DATA_DIR = process.env.MUTA_DATA || path.join(os.homedir(), '.muta-v2');
+const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(JSON.stringify(data));
+}
+
+function readSchedules() {
+  try { return JSON.parse(fs.readFileSync(SCHEDULES_FILE, 'utf8')); } catch { return {}; }
+}
+
+function writeSchedules(data) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(SCHEDULES_FILE, JSON.stringify(data, null, 2));
+}
+
+function statusFor(schedule) {
+  if (!schedule) return { inside: false, configured: false };
+  const [sh, sm] = schedule.start.split(':').map(Number);
+  const [eh, em] = schedule.end.split(':').map(Number);
+  const now = new Date();
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  const inside = minutes >= sh * 60 + sm && minutes < eh * 60 + em;
+  return { inside, configured: true, start: schedule.start, end: schedule.end, checkedAt: now.toISOString() };
 }
 
 async function body(req) {
@@ -84,6 +106,19 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   try {
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
+    if (url.pathname === '/api/desk' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.user || !/^\d{2}:\d{2}$/.test(input.start) || !/^\d{2}:\d{2}$/.test(input.end)) return json(res, 400, { error: 'Horario inválido.' });
+      const schedules = readSchedules();
+      schedules[input.user] = { start: input.start, end: input.end, updatedAt: new Date().toISOString() };
+      writeSchedules(schedules);
+      return json(res, 200, statusFor(schedules[input.user]));
+    }
+    if (url.pathname === '/api/schedule/status') {
+      const user = url.searchParams.get('user');
+      if (!user) return json(res, 400, { error: 'Falta user.' });
+      return json(res, 200, statusFor(readSchedules()[user]));
+    }
     if (url.pathname === '/api/classify' && req.method === 'POST') {
       const input = await body(req);
       if (!input.title) return json(res, 400, { error: 'Falta el título.' });
