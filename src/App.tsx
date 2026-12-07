@@ -121,6 +121,9 @@ export default function App() {
   const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
   const user = USERS.find(item => item.id === userId);
   const [onboarded, setOnboarded] = useState(() => user ? Boolean(localStorage.getItem(`muta-v2-desk-${user.id}`)) : false);
+  const [desk, setDesk] = useState<DeskConfig | null>(() => { if (!user) return null; try { return JSON.parse(localStorage.getItem(`muta-v2-desk-${user.id}`) || 'null') as DeskConfig | null; } catch { return null; } });
+  const [sleeping, setSleeping] = useState(false);
+  const [briefing, setBriefing] = useState<string[]>(() => { if (!user) return []; try { return JSON.parse(localStorage.getItem(`muta-v2-briefing-${user.id}`) || '[]') as string[]; } catch { return []; } });
   const [intro, setIntro] = useState(false);
   const [page, setPage] = useState<'home' | 'dept'>('dept');
   const [deptId, setDeptId] = useState<DeptId>(user?.deptId ?? 'rrhh');
@@ -139,6 +142,27 @@ export default function App() {
   const unclassified = state.incidents.filter(item => !item.dept);
 
   function counts(id: DeptId) { return state.incidents.filter(item => item.dept === id && item.status === 'pending').length; }
+
+  function inWorkHours() {
+    if (!desk) return false;
+    const [sh, sm] = desk.start.split(':').map(Number);
+    const [eh, em] = desk.end.split(':').map(Number);
+    const now = new Date();
+    const minutes = now.getHours() * 60 + now.getMinutes();
+    return minutes >= sh * 60 + sm && minutes < eh * 60 + em;
+  }
+  const available = inWorkHours() && !sleeping;
+
+  function enterSleep() {
+    const pending = state.incidents.filter(item => item.dept === user?.deptId && item.status === 'pending');
+    const lines = pending.length
+      ? [`Mut.${user?.deptId} ha preparado ${pending.length} ${pending.length === 1 ? 'asignación' : 'asignaciones'}; ${pending.length === 1 ? 'una espera' : 'varias esperan'} tu OK.`, `Puedes revisarlas al volver: ${pending.slice(0, 2).map(item => item.title).join(' · ')}`]
+      : [`No ha habido nada urgente en tu departamento. Mut.${user?.deptId} ha revisado los procedimientos.`];
+    localStorage.setItem(`muta-v2-briefing-${user?.id}`, JSON.stringify(lines));
+    setBriefing(lines);
+    setSleeping(true);
+    setTuki(false);
+  }
 
   function openDept(id: DeptId) {
     setDeptId(id);
@@ -178,6 +202,9 @@ export default function App() {
     localStorage.removeItem('muta-v2-session');
     setUserId('');
     setOnboarded(false);
+    setDesk(null);
+    setSleeping(false);
+    setBriefing([]);
     setTuki(false);
     setIntro(false);
     setPage('dept');
@@ -185,10 +212,10 @@ export default function App() {
   }
 
   if (!user) {
-    return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setPage('dept'); }} />;
+    return <Login onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
   }
   if (!onboarded) {
-    return <DeskSetup user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
+    return <DeskSetup user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); setDesk(config); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
   }
 
   return (
@@ -248,10 +275,17 @@ export default function App() {
         )}
       </main>
 
-      <button className="tuki-trigger" onClick={() => setTuki(true)}>
-        <img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Tu asistente personal</small></span>
-      </button>
-      {tuki && <TukiOverlay user={user} onClose={() => setTuki(false)} />}
+      {available ? (
+        <button className="tuki-trigger" onClick={() => setTuki(true)}>
+          <img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Tu asistente personal</small></span>
+        </button>
+      ) : (
+        <div className="tuki-sleep">
+          <img src="/tuki.png" alt="Tuki" /><span><b>Tuki en segundo plano</b><small>{sleeping ? 'Vuelve por la mañana' : `Fuera de tu horario · ${desk?.start}–${desk?.end}`}</small></span>
+          {sleeping && <button onClick={() => { setSleeping(false); setTuki(true); }}>Volver por la mañana</button>}
+        </div>
+      )}
+      {tuki && <TukiOverlay user={user} briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); }} />}
       {intro && <TukiIntro user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {toast && <div className="toast">{toast}</div>}
@@ -312,7 +346,7 @@ function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, o
           <>
             <h3>Tu Mut</h3><div className="side-card"><p><b>Mut.{dept.id}</b><br/>Tu Mut de {dept.name}.</p></div>
             <h3>Tu rol</h3><div className="side-card"><p>{user.role} · {dept.name}</p></div>
-            <h3>Primer día</h3><div className="side-card"><p>Onboarding completado. Tuki ya está disponible.</p></div>
+            <h3>Primer día</h3><div className="side-card"><p>Despacho configurado. Tuki ya está disponible.</p></div>
           </>
         )}
       </aside>
@@ -405,18 +439,20 @@ function TukiIntro({ user, onClose }: { user: Employee; onClose: () => void }) {
   );
 }
 
-function TukiOverlay({ user, onClose }: { user: Employee; onClose: () => void }) {
+function TukiOverlay({ user, briefing, onSleep, onClose }: { user: Employee; briefing: string[]; onSleep: () => void; onClose: () => void }) {
   return (
     <div className="tuki-overlay" onClick={onClose}>
       <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
         <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>Asistente personal · {user.name}</span></div><i>solo local</i><button onClick={onClose}>Cerrar</button></div>
         <div className="tuki-body">
           <p>Buenos días, {user.name}. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.</p>
+          {briefing.length > 0 && <div className="tuki-briefing"><b>Mientras no estabas</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="tuki-msg"><b>Hoy:</b> reunión con Delta a las 10:30; respuesta a Marta antes de las 12:00; llamada a Luis a las 16:00.</div>
           <div className="tuki-msg"><b>Idea:</b> el proyecto de reposición de stock se repite cada mes. ¿Quieres que prepare una propuesta para hablarlo con Diego?</div>
           <div className="memory"><span>Prefiere mañanas sin reuniones</span><span>Delta = prioridad</span><span>No avisar después de 22:00</span></div>
-          <div className="private"><b>Tuki no ve los datos de Muta empresa.</b><br />Ni incidencias, ni procedimientos, ni el ERP. Solo tu día y tus canales personales.</div>
+          <div className="private"><b>Tuki no accede a la infraestructura.</b><br />Mut le pasa solo los resúmenes que tú autorizas. Nada de ERP, procedimientos completos ni datos de otros.</div>
         </div>
+        <div className="tuki-actions"><button onClick={onSleep}>Modo sueño</button></div>
         <div className="composer"><span>Pídele algo a Tuki…</span><button>↑</button></div>
       </aside>
     </div>
