@@ -16,6 +16,7 @@ MUTA_URL=http://127.0.0.1:4700 pnpm test:smoke
 
 ## Qué cubre
 
+- Espera a que el sidecar arranque.
 - Salud del sidecar y modelo cargado.
 - Guardar y consultar horario.
 - Rechazo de horas inválidas con 400.
@@ -28,6 +29,7 @@ MUTA_URL=http://127.0.0.1:4700 pnpm test:smoke
 Ejecutado el 2026-12-07:
 
 ```
+PASS  sidecar disponible
 PASS  health
 PASS  schedule: guardar y consultar
 PASS  schedule: entrada inválida devuelve 400
@@ -37,7 +39,7 @@ PASS  classify 2: nómina → rrhh 100% 1826 ms
 PASS  classify 3: VPN → it 100% 1964 ms
 PASS  classify 4: pedido → log 95% 2270 ms
 
-8/8 PASS
+9/9 PASS
 ```
 
 ## Fallo encontrado y corregido

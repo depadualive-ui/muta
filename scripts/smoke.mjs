@@ -3,6 +3,18 @@ import assert from 'node:assert/strict';
 const BASE = process.env.MUTA_URL || 'http://127.0.0.1:4700';
 const results = [];
 
+async function waitForHealth(limitMs = 30000) {
+  const end = Date.now() + limitMs;
+  while (Date.now() < end) {
+    try {
+      const response = await fetch(`${BASE}/api/health`);
+      if (response.ok) return;
+    } catch { /* sidecar arrancando */ }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+  throw new Error(`El sidecar no respondió en ${limitMs} ms`);
+}
+
 async function call(path, options = {}) {
   const started = Date.now();
   const response = await fetch(`${BASE}${path}`, {
@@ -25,6 +37,8 @@ async function check(name, fn) {
     console.log(`FAIL  ${name}  ${error.message}`);
   }
 }
+
+await check('sidecar disponible', async () => { await waitForHealth(); return 'arrancado'; });
 
 await check('health', async () => {
   const r = await call('/api/health');
