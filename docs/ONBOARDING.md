@@ -25,6 +25,8 @@ El **mapa de agentes** es para administración, no la pantalla por defecto del e
 
 ### Demo local
 
+Las cuentas no se muestran en el login. Para probar:
+
 - `nuria@aurora.es` / `muta`
 - `antonio@aurora.es` / `muta`
 
@@ -193,3 +195,14 @@ El botón **Desconectar** del rail:
 - conserva la configuración del Despacho para el mismo usuario.
 
 Verificado: tras desconectar, la sesión se borra y el Despacho sigue configurado; al volver a entrar no se repite la configuración.
+
+
+## Programador de jornada
+
+Mientras la app está abierta, comprueba cada 30 segundos:
+
+- fuera del horario → modo sueño automático;
+- dentro del horario → despierta a Tuki;
+- si hay briefing pendiente, Tuki lo muestra al volver.
+
+El planificador vive en el cliente. Para que funcione con la app cerrada hay que moverlo al sidecar de Tauri.

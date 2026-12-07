@@ -103,3 +103,5 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .tuki-actions{border-top:1px solid var(--line);padding:8px 14px;display:flex;justify-content:flex-end}.tuki-actions button{border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:4px 8px;font:8px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--graphite)}
 
 .new-inline{margin-top:10px;border:1px solid var(--line);background:var(--paper);border-radius:6px;padding:6px 8px;font-size:9px;color:var(--celeste)}
+
+.login-solo{grid-template-columns:1fr;max-width:520px;margin-left:0}.login-solo .login-form{max-width:420px}

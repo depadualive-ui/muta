@@ -154,6 +154,23 @@ export default function App() {
   }
   const available = inWorkHours() && !sleeping;
 
+  useEffect(() => {
+    if (!desk) return;
+    const check = () => {
+      const [sh, sm] = desk.start.split(':').map(Number);
+      const [eh, em] = desk.end.split(':').map(Number);
+      const now = new Date();
+      const minutes = now.getHours() * 60 + now.getMinutes();
+      const inside = minutes >= sh * 60 + sm && minutes < eh * 60 + em;
+      if (!inside && !sleeping) enterSleep();
+      if (inside && sleeping) { setSleeping(false); setTuki(true); }
+    };
+    const timer = setInterval(check, 30_000);
+    check();
+    return () => clearInterval(timer);
+  }, [desk, sleeping, state.incidents]);
+
+
   function enterSleep() {
     const pending = state.incidents.filter(item => item.dept === user?.deptId && item.status === 'pending');
     const lines = pending.length
@@ -357,8 +374,8 @@ function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, o
 }
 
 function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
-  const [email, setEmail] = useState('nuria@aurora.es');
-  const [password, setPassword] = useState('muta');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -370,7 +387,7 @@ function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
   return (
     <div className="login">
       <div className="onboard-top"><span className="word">muta<span>.</span></span><span>Acceso de empleados · Aurora Suministros</span></div>
-      <div className="login-body">
+      <div className="login-body login-solo">
         <div>
           <p className="kicker">Tu empresa</p>
           <h1>Entra en tu Mut.</h1>
@@ -383,12 +400,7 @@ function Login({ onLogin }: { onLogin: (user: Employee) => void }) {
             <small>Acceso local de demostración. En producción se usará SSO de la empresa.</small>
           </form>
         </div>
-        <aside className="login-demo">
-          <p className="kicker">Cuentas de demo</p>
-          <button onClick={() => { setEmail('nuria@aurora.es'); setPassword('muta'); }}><b>Nuria</b><span>Administrativa · RRHH</span></button>
-          <button onClick={() => { setEmail('antonio@aurora.es'); setPassword('muta'); }}><b>Antonio</b><span>Técnico de sistemas · IT</span></button>
-          <p>Contraseña de demo: <code>muta</code></p>
-        </aside>
+
       </div>
     </div>
   );
