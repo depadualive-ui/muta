@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4600",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 4600"
+    "preview": "vite preview --host 127.0.0.1 --port 4600",
+    "start": "node server/index.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

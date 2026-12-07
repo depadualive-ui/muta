@@ -8,12 +8,12 @@
 
 ```bash
 pnpm install
-pnpm dev        # http://127.0.0.1:4600
+pnpm dev        # http://127.0.0.1:4600\npnpm start      # app + Qwen 9B en http://127.0.0.1:4700
 pnpm build
 pnpm preview
 ```
 
-## Qué incluye
+## Qué incluye\n\n- **Login** de empleado y sesión local.\n- **Configuración del Despacho**: departamento, puesto, horario y módulos.\n- **Mut.infra con Qwen 9B local**: clasifica la incidencia y la enruta.\n- **Tuki** con horario, modo sueño y briefing.\n- **Desconectar** libera la sesión y conserva el Despacho.
 
 - **Mapa de agentes**: Mut de triaje + Muts de RRHH, IT, ATC y Logística.
 - **Consola de Mut**: incidencia enrutada, procedimiento, evidencia, propuesta y aprobación.

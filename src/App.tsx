@@ -33,6 +33,7 @@ const DEPTS: Dept[] = [
 
 type Employee = { id: 'nuria' | 'antonio'; name: string; deptId: DeptId; role: string; email: string; password: string };
 type DeskConfig = { department: DeptId; role: string; start: string; end: string; modules: string[] };
+type RemoteClassification = { department: DeptId | null; procedure: string; confidence: number; reason: string; steps: string[]; model?: string };
 
 const USERS: Employee[] = [
   { id: 'nuria', name: 'Nuria', deptId: 'rrhh', role: 'Administrativa', email: 'nuria@aurora.es', password: 'muta' },
@@ -189,13 +190,14 @@ export default function App() {
     return { dept: null, confidence: 0.31, procedure: 'sin_clasificar', procedureVersion: 'v1', reason: 'Sin sistema, persona ni procedimiento coincidente.', steps: ['Pedir más información.', 'Revisión humana.'] };
   }
 
-  function createIncident(title: string, description: string) {
-    const c = classify(title, description);
+  function createIncident(title: string, description: string, remote?: RemoteClassification) {
+    const c = remote ? { dept: remote.department, confidence: remote.confidence, procedure: remote.procedure, procedureVersion: remote.model || 'qwen9b', reason: remote.reason, steps: remote.steps, alternative: undefined } : classify(title, description);
     const incident: Incident = { id: `inc_${Date.now()}`, title, description, system: 'Manual', ...c, evidence: ['Entrada manual', 'Sin evidencia de sistema todavía'], proposal: c.dept ? 'Revisar la incidencia y confirmar el procedimiento antes de actuar.' : 'Pedir más datos antes de enrutar.', status: 'pending', sla: '—', createdAt: Date.now() };
     setState(prev => ({ ...prev, incidents: [incident, ...prev.incidents], audits: [`${new Date().toLocaleString('es-ES')} · Mut.infra · Incidencia recibida · ${title}`, ...prev.audits] }));
     setNewOpen(false);
     setToast(c.dept ? `Enrutada a ${DEPTS.find(d => d.id === c.dept)?.name} con confianza ${Math.round(c.confidence * 100)} %.` : 'Sin clasificar. Necesita revisión humana.');
-    if (c.dept) openDept(c.dept);
+    if (c.dept === user?.deptId) { setDeptId(c.dept); setSelectedId(incident.id); setPage('dept'); }
+    else if (c.dept) setToast(`Enrutada a ${DEPTS.find(d => d.id === c.dept)?.name}. Tu Despacho no tiene acceso a ese departamento.`);
   }
 
   function logout() {
@@ -271,7 +273,7 @@ export default function App() {
             <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
           </section>
         ) : (
-          <DepartmentView dept={dept} user={user} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
+          <DepartmentView dept={dept} user={user} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
         )}
       </main>
 
@@ -293,13 +295,13 @@ export default function App() {
   );
 }
 
-function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, onHome }: {
-  dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void;
+function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, onHome, onNew }: {
+  dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
 }) {
   return (
     <div className="dept-view">
       <div className="dept-list">
-        <div className="dept-list-head"><button onClick={onHome}>← Mi Mut</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p></div>
+        <div className="dept-list-head"><button onClick={onHome}>← Mi Mut</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p><button className="new-inline" onClick={onNew}>+ Nueva incidencia</button></div>
         {incidents.map(item => (
           <button className="incident-item" data-active={selected?.id === item.id} key={item.id} onClick={() => onSelect(item.id)}>
             <b>{item.title}</b><span>{item.system} · {Math.round(item.confidence * 100)} % · {item.status === 'pending' ? 'pendiente' : item.status}</span>
@@ -459,18 +461,37 @@ function TukiOverlay({ user, briefing, onSleep, onClose }: { user: Employee; bri
   );
 }
 
-function NewIncident({ onClose, onCreate }: { onClose: () => void; onCreate: (title: string, description: string) => void }) {
+function NewIncident({ onClose, onCreate }: { onClose: () => void; onCreate: (title: string, description: string, remote?: RemoteClassification) => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!title.trim()) return;
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description: description.trim() }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Qwen 9B no disponible.');
+      onCreate(title.trim(), description.trim(), data);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo clasificar.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="modal-scrim" onClick={onClose}>
-      <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); if (title.trim()) onCreate(title.trim(), description.trim()); }}>
-        <p className="kicker">Entrada manual</p><h2>Nueva incidencia</h2><p className="fine">Se pasará por el Mut.infra y se enrutará al departamento que corresponda.</p>
+      <form className="modal" onClick={event => event.stopPropagation()} onSubmit={submit}>
+        <p className="kicker">Mut.infra · Qwen 9B local</p><h2>Nueva incidencia</h2><p className="fine">Mut.infra la clasifica con el modelo local y la enruta al departamento. No se inventa el departamento.</p>
         <label>Título<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
         <label>Descripción<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
-        <div className="modal-actions"><button className="primary" type="submit">Enviar al triaje</button><button type="button" onClick={onClose}>Cancelar</button></div>
+        {error && <p className="login-error">{error}</p>}
+        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? 'Qwen 9B clasificando…' : 'Clasificar y crear'}</button><button type="button" onClick={onClose}>Cancelar</button></div>
+        <small className="fine">Modelo local: qwen3.5:9b Q4_K_M · sin nube.</small>
       </form>
     </div>
   );
 }
-
