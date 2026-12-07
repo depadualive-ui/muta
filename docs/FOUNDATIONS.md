@@ -5,9 +5,9 @@
 
 ## Nomenclatura canónica
 
-- **`Mut.infra`** — el Mut raíz de infraestructura. Recibe incidencias y crea **despachos**.
+- **`Mut.infra`** — el Mut raíz de infraestructura. Recibe incidencias y crea **asignaciones**.
 - **`Mut.rrhh`**, **`Mut.it`**, **`Mut.atc`**, **`Mut.log`** — Muts de departamento.
-- **Despacho** — orden de trabajo que `Mut.infra` envía a un Mut de departamento.
+- **Asignación** — orden de trabajo que `Mut.infra` envía a un Mut de departamento.
 - **Tuki** — asistente personal; no es un Mut y no ve la empresa.
 
 ## 1. Las cuatro piezas

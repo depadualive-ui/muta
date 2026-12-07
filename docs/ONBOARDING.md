@@ -1,5 +1,10 @@
 # Muta — llegada de un nuevo empleado
 
+## Nomenclatura
+
+- **Despacho** — la interfaz personal del usuario.
+- **Asignación** — el trabajo que `Mut.infra` envía al Mut de su departamento.
+
 ## Principio
 
 Un empleado no entra en “Muta”. Entra en **su Mut**.
@@ -52,7 +57,7 @@ Buenos días, Nuria.
 [ Escribe una petición… ]
 
 Hoy
-3 despachos · 1 espera tu OK
+3 asignaciones · 1 espera tu OK
 
 Tu primer día
 □ Revisa tus accesos
@@ -76,21 +81,21 @@ Y siempre la misma pregunta:
 
 ## Tres estados
 
-### 1. Tiene despachos pendientes
+### 1. Tiene asignaciones pendientes
 
 ```text
 Buenos días, Nuria.
-Tienes 3 despachos. Uno espera tu aprobación.
+Tienes 3 asignaciones. Uno espera tu aprobación.
 ¿En qué trabajamos?
 ```
 
-Se muestran los despachos de `Mut.rrhh`, no los de otros departamentos.
+Se muestran las asignaciones de `Mut.rrhh`, no los de otros departamentos.
 
-### 2. No tiene despachos
+### 2. No tiene asignaciones
 
 ```text
 Buenos días, Nuria.
-No hay despachos pendientes.
+No hay asignaciones pendientes.
 Podemos revisar un procedimiento, preparar una tarea o mirar tus accesos.
 ```
 
@@ -113,15 +118,15 @@ Es una guía, no un formulario obligatorio.
 - Tuki es personal y opcional.
 - No aparece dentro de `Mut.rrhh`.
 - Se ofrece como orbe: “Tuki, tu asistente personal”.
-- Si Nuria lo activa, Tuki no ve despachos, procedimientos ni ERP.
+- Si Nuria lo activa, Tuki no ve asignaciones, procedimientos ni ERP.
 
 ## Permisos
 
 | | Nuria | Mut.rrhh | Tuki |
 |---|---|---|---|
 | Departamento | RRHH | RRHH | Personal |
-| Despachos de RRHH | Sí | Sí | No |
-| Despachos de IT | No | No | No |
+| Asignacións de RRHH | Sí | Sí | No |
+| Asignacións de IT | No | No | No |
 | Datos personales | Sí | No | Sí |
 | Aprobaciones | Según rol | Prepara | No |
 

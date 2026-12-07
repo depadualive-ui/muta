@@ -1,5 +1,13 @@
 # Muta — blueprint v2
 
+## Nomenclatura
+
+- **Despacho** — la interfaz personal del usuario en Muta. Su espacio de trabajo.
+- **Asignación** — el trabajo que `Mut.infra` crea y envía a un Mut de departamento.
+- **Mut.infra** — agente raíz de infraestructura.
+- **Mut.<departamento>** — agente del departamento.
+- **Tuki** — asistente personal, separado de Mut.
+
 > Base para reconstruir la app. Sustituye al diseño de bandeja de casos.
 > Empresa de demo: **Aurora Suministros** (ficticia).
 
@@ -10,9 +18,11 @@
 - **Mut** es un asistente administrativo de empresa.
 - **Tuki** es un asistente personal con memoria.
 - No son el mismo tipo de agente.
-- Los despachos no son el centro: son una consecuencia del trabajo de Mut.
+- Las asignaciones no son el centro: son una consecuencia del trabajo de Mut.
 
-## 2. Agentes\n\n- **`Mut.infra`** recibe las incidencias y crea **despachos**.\n- **`Mut.rrhh` / `Mut.it` / `Mut.atc` / `Mut.log`** reciben y resuelven su despacho.\n- **Tuki** no participa en este flujo.
+## 2. Agentes
+
+- **`Mut.infra`** recibe las incidencias y crea **asignaciones**.\n- **`Mut.rrhh` / `Mut.it` / `Mut.atc` / `Mut.log`** reciben y resuelven su asignación.\n- **Tuki** no participa en este flujo.
 
 ### Mut.infra (central)
 
@@ -74,7 +84,7 @@ Infraestructura
 | **Procedimiento** | id, departamento, versión, dueño, disparadores, pasos, excepciones, SLA |
 | **Disparador** | tipo (`evento`/`dato`/`texto`/`tiempo`/`manual`), condición |
 | **Clasificación** | departamento, procedimiento, confianza, motivo, alternativas |
-| **Despacho** | incidencia, procedimiento, evidencia, propuesta, riesgo, estado |
+| **Asignación** | incidencia, procedimiento, evidencia, propuesta, riesgo, estado |
 | **Aprobación** | quién, cuándo, decisión, comentario |
 | **Norma** | documento, versión, fragmento citado |
 

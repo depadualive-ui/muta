@@ -42,7 +42,7 @@ const ONBOARDING_STEPS: Record<DeptId, [string, string][]> = {
   rrhh: [
     ['Revisa tus accesos', 'Comprueba que puedes entrar al ERP y al correo.'],
     ['Lee las políticas de RRHH', 'Altas, ausencias y confidencialidad.'],
-    ['Conoce tus procedimientos', 'Los despachos que puede preparar Mut.rrhh.'],
+    ['Conoce tus procedimientos', 'Las asignaciones que puede preparar Mut.rrhh.'],
     ['Revisa tu agenda de equipo', 'Quién aprueba y a quién preguntar.'],
   ],
   it: [
@@ -54,13 +54,13 @@ const ONBOARDING_STEPS: Record<DeptId, [string, string][]> = {
   atc: [
     ['Revisa tus accesos', 'CRM, pedidos y consola de atención.'],
     ['Lee las políticas de ATC', 'SLA, devoluciones y trato al cliente.'],
-    ['Conoce tus procedimientos', 'Los despachos que prepara Mut.atc.'],
+    ['Conoce tus procedimientos', 'Las asignaciones que prepara Mut.atc.'],
     ['Revisa tu agenda de equipo', 'Quién aprueba y a quién escalar.'],
   ],
   log: [
     ['Revisa tus accesos', 'WMS, transportistas y seguimiento.'],
     ['Lee las políticas de Logística', 'Reparto, stock y proveedores.'],
-    ['Conoce tus procedimientos', 'Los despachos que prepara Mut.log.'],
+    ['Conoce tus procedimientos', 'Las asignaciones que prepara Mut.log.'],
     ['Revisa el estado del almacén', 'Stock crítico y entregas abiertas.'],
   ],
 };
@@ -225,7 +225,7 @@ export default function App() {
         <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
         <nav>
           <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>Mi Mut · {dept.name}</button>
-          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Despachos <b>{counts(dept.id)}</b></button>
+          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>Asignaciones <b>{counts(dept.id)}</b></button>
           <button onClick={() => setPage('dept')}>Procedimientos</button>
         </nav>
         <div className="rail-foot"><span>{user.name} · {dept.name}</span><button onClick={logout}>Salir</button></div>
@@ -323,8 +323,8 @@ function DepartmentView({ dept, user, incidents, selected, onSelect, onDecide, o
           <p className="kicker">Tu Mut</p>
           <h1>Buenos días, {user.name}.</h1>
           <p className="lede">Soy Mut.{dept.id}. ¿En qué trabajamos?</p>
-          <div className="welcome-summary"><b>Hoy</b><span>{incidents.length} {incidents.length === 1 ? 'despacho' : 'despachos'} · 1 espera tu OK</span></div>
-          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>Ver mis despachos</button><button>Revisar procedimientos</button></div>
+          <div className="welcome-summary"><b>Hoy</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · 1 espera tu OK</span></div>
+          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>Ver mis asignaciones</button><button>Revisar procedimientos</button></div>
         </div>
       )}
       <aside className="context">
@@ -420,7 +420,7 @@ function TukiIntro({ user, onClose }: { user: Employee; onClose: () => void }) {
         <img src="/tuki.png" alt="Tuki" />
         <p className="kicker">Después del onboarding</p>
         <h2>Hola, {user.name}. Soy Tuki.</h2>
-        <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo los despachos de Mut.{user.deptId} ni los datos de la empresa.</p>
+        <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo las asignaciones de Mut.{user.deptId} ni los datos de la empresa.</p>
         <button className="primary" onClick={onClose}>Empezar con Tuki</button>
       </div>
     </div>
