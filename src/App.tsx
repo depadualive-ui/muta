@@ -267,7 +267,7 @@ export default function App() {
     setSelectedId('');
   }
 
-  if (googleUser) return <PersonalDesk user={googleUser} onLogout={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
+  if (googleUser) return <PersonalDesk lang={lang} user={googleUser} onLogout={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
 
   if (!user) {
     return <Login lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
@@ -351,7 +351,8 @@ export default function App() {
   );
 }
 
-function PersonalDesk({ user, onLogout }: { user: GoogleUser; onLogout: () => void }) {
+function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; onLogout: () => void }) {
+  const [chatOpen, setChatOpen] = useState(false);
   const [messages, setMessages] = useState<{ id: string; subject: string; from: string; snippet: string; bucket: string; reason: string }[]>([]);
   const [status, setStatus] = useState('Cargando correo…');
   async function load() {
@@ -374,7 +375,7 @@ function PersonalDesk({ user, onLogout }: { user: GoogleUser; onLogout: () => vo
         <p className="kicker">Tuki · Correo personal</p>
         <h1>Hola, {user.name}.</h1>
         <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
-        <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={onLogout}>Desconectar</button></div>
+        <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={onLogout}>Desconectar</button></div>
         {status && <p className="fine">{status}</p>}
         <div className="mail-groups">
           {[
@@ -393,6 +394,7 @@ function PersonalDesk({ user, onLogout }: { user: GoogleUser; onLogout: () => vo
           })}
         </div>
       </main>
+      {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} onClose={() => setChatOpen(false)} />}
     </div>
   );
 }
@@ -544,21 +546,47 @@ function TukiIntro({ lang, user, onClose }: { lang: Lang; user: Employee; onClos
   );
 }
 
-function TukiOverlay({ lang, user, briefing, onSleep, onClose }: { lang: Lang; user: Employee; briefing: string[]; onSleep: () => void; onClose: () => void }) {
+function TukiOverlay({ lang, user, briefing, onSleep, onClose }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void }) {
+  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([
+    { role: 'assistant', content: lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.` },
+  ]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function send() {
+    const text = input.trim();
+    if (!text || busy) return;
+    const next = [...messages, { role: 'user' as const, content: text }];
+    setMessages(next);
+    setInput('');
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
+      setMessages([...next, { role: 'assistant', content: data.reply }]);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Tuki no disponible.');
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <div className="tuki-overlay" onClick={onClose}>
       <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
         <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
-          <p>{lang === 'en' ? `Good morning, ${user.name}. Your morning is full. I left the important things up top and the rest quiet.` : `Buenos días, ${user.name}. Tienes la mañana llena. Te he dejado lo importante arriba y lo demás en silencio.`}</p>
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
-          <div className="tuki-msg"><b>Hoy:</b> reunión con Delta a las 10:30; respuesta a Marta antes de las 12:00; llamada a Luis a las 16:00.</div>
-          <div className="tuki-msg"><b>Idea:</b> el proyecto de reposición de stock se repite cada mes. ¿Quieres que prepare una propuesta para hablarlo con Diego?</div>
-          <div className="memory"><span>Prefiere mañanas sin reuniones</span><span>Delta = prioridad</span><span>No avisar después de 22:00</span></div>
+          <div className="chat-thread">
+            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p></div>)}
+            {busy && <div className="chat-msg assistant"><b>Tuki</b><p className="chat-typing">…</p></div>}
+          </div>
+          {error && <p className="login-error">{error}</p>}
           <div className="private"><b>Tuki no accede a la infraestructura.</b><br />Mut le pasa solo los resúmenes que tú autorizas. Nada de ERP, procedimientos completos ni datos de otros.</div>
         </div>
-        <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>
-        <div className="composer"><span>{lang === 'en' ? 'Ask Tuki for something…' : 'Pídele algo a Tuki…'}</span><button>↑</button></div>
+        {onSleep && <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>}
+        <div className="composer"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Ask Tuki for something…' : 'Pídele algo a Tuki…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
       </aside>
     </div>
   );
