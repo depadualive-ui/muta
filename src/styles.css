@@ -170,3 +170,10 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .tuki-panel.dock{top:auto;bottom:0;right:auto;left:50%;transform:translateX(-50%);width:min(920px,96vw);max-height:62vh;border-radius:14px 14px 0 0;border-bottom:0}
 .mut-notice{font-size:9px;color:var(--graphite);border-left:2px solid var(--celeste);padding:6px 8px;background:color-mix(in srgb,var(--celeste) 5%,transparent);margin:8px 0}
 @media(max-width:700px){.personal-main{transform:none}.tuki-panel.dock{width:100vw;border-radius:0}}
+
+
+.bottom-chat-bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);width:min(760px,94vw);display:flex;align-items:center;gap:6px;background:var(--paper2);border:1px solid var(--line);border-radius:14px;padding:7px 8px;box-shadow:0 14px 40px rgb(11 18 32 / .18);z-index:35}
+.bottom-agent-tabs{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:99px;padding:2px}.bottom-agent-tabs button{border:0;background:transparent;border-radius:99px;padding:5px 9px;font:8px var(--mono);text-transform:uppercase;color:var(--graphite)}.bottom-agent-tabs button.active{background:var(--celeste);color:#fff}.bottom-agent-tabs button:disabled{opacity:.35}
+.bottom-chat-open{flex:1;text-align:left;border:0;background:transparent;color:var(--graphite);font-size:11px;padding:6px}.bottom-chat-send{width:30px;height:30px;border:0;border-radius:50%;background:var(--celeste);color:#fff;font-size:14px}
+.agent-switch{display:flex;gap:3px;border:1px solid var(--line);border-radius:99px;padding:2px;margin-left:auto}.agent-switch button{border:0;background:transparent;border-radius:99px;padding:3px 6px;font:8px var(--mono);text-transform:uppercase;color:var(--graphite)}.agent-switch button.active{background:var(--celeste);color:#fff}.agent-switch button:disabled{opacity:.35}
+@media(max-width:700px){.bottom-chat-bar{bottom:8px}}

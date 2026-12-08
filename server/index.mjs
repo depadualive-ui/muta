@@ -123,7 +123,7 @@ function classifyMail(subject, snippet, from) {
   return { bucket: 'info', reason: 'Información sin acción inmediata.' };
 }
 
-async function tukiChat(messages, userName = '', mailContext = '', skill = null) {
+async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki') {
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -132,7 +132,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null)
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `Eres Tuki, el asistente personal de Muta. El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}` },
+        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}` },
         ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
@@ -545,8 +545,9 @@ const server = http.createServer(async (req, res) => {
           }
           return json(res, 200, { reply: 'No encuentro ese correo en los no leídos. Dime el asunto exacto y lo muestro.', gmailContext: true });
         }
+        if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill), gmailContext: Boolean(mailContext), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki'), gmailContext: Boolean(mailContext), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }
