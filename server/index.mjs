@@ -135,6 +135,31 @@ async function tukiChat(messages, userName = '', mailContext = '') {
   return data.message?.content?.trim() || 'No he podido responder.';
 }
 
+function decodeBase64Url(value) {
+  return Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+}
+
+function plainEmail(payload) {
+  if (!payload) return '';
+  if (payload.mimeType === 'text/plain' && payload.body?.data) return decodeBase64Url(payload.body.data);
+  if (payload.mimeType === 'text/html' && payload.body?.data) return decodeBase64Url(payload.body.data).replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
+  for (const part of payload.parts || []) {
+    const found = plainEmail(part);
+    if (found) return found;
+  }
+  return '';
+}
+
+async function gmailMessage(session, id) {
+  const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
+    headers: { Authorization: `Bearer ${session.tokens.access_token}` },
+  });
+  if (!response.ok) throw new Error(`Gmail ${response.status}`);
+  const item = await response.json();
+  const headers = Object.fromEntries((item.payload?.headers || []).map(h => [h.name.toLowerCase(), h.value]));
+  return { id, subject: headers.subject || 'Sin asunto', from: headers.from || '', date: headers.date || '', body: plainEmail(item.payload).slice(0, 6000) };
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -271,6 +296,14 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Set-Cookie': 'muta_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ ok: true }));
     }
+    if (url.pathname === '/api/gmail/message') {
+      const session = currentSession(req);
+      const id = url.searchParams.get('id');
+      if (!session) return json(res, 401, { error: 'No session' });
+      if (!id) return json(res, 400, { error: 'Falta id.' });
+      try { return json(res, 200, await gmailMessage(session, id)); }
+      catch (error) { return json(res, 502, { error: `Gmail no disponible: ${error.message}` }); }
+    }
     if (url.pathname === '/api/gmail/messages') {
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'No session' });
@@ -286,11 +319,24 @@ const server = http.createServer(async (req, res) => {
       try {
         const session = currentSession(req);
         let mailContext = '';
+        let mail = [];
         if (session && input.useGmail) {
           try {
-            const mail = await gmailMessages(session);
+            mail = await gmailMessages(session);
             mailContext = mail.slice(0, 6).map(item => `- De: ${item.from} | Asunto: ${item.subject} | ${item.snippet}`).join('\n');
           } catch { /* Gmail opcional */ }
+        }
+        const last = String(input.messages?.at?.(-1)?.content || '').toLowerCase();
+        const wantsScreen = /(pantalla|muestra|muéstrame|enséñame|abre|ver).*(correo|email|mensaje)|correo.*(pantalla|ver)/i.test(last);
+        if (session && input.useGmail && wantsScreen) {
+          const matched = mail.find(item => last.includes(item.subject.toLowerCase().slice(0, 24)) || item.from.toLowerCase().split('<')[0].trim().split(' ')[0].split('@')[0].split('.').some(part => part.length > 3 && last.includes(part)));
+          if (matched) {
+            try {
+              const email = await gmailMessage(session, matched.id);
+              return json(res, 200, { reply: 'Aquí tienes el correo. No se ha enviado nada.', gmailContext: true, email });
+            } catch { /* fallback */ }
+          }
+          return json(res, 200, { reply: 'No encuentro ese correo en los no leídos. Dime el asunto exacto y lo muestro.', gmailContext: true });
         }
         return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext), gmailContext: Boolean(mailContext) });
       }

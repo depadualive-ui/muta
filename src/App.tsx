@@ -548,7 +548,7 @@ function TukiIntro({ lang, user, onClose }: { lang: Lang; user: Employee; onClos
 }
 
 function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean }) {
-  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([
+  const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; email?: { id: string; subject: string; from: string; body: string } }[]>([
     { role: 'assistant', content: lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.` },
   ]);
   const [input, setInput] = useState('');
@@ -566,7 +566,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
       const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
-      setMessages([...next, { role: 'assistant', content: data.reply }]);
+      setMessages([...next, { role: 'assistant', content: data.reply, email: data.email }]);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Tuki no disponible.');
     } finally {
@@ -580,7 +580,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="chat-thread">
-            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p></div>)}
+            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p>{message.email && <div className="email-card"><b>{message.email.subject}</b><span>{message.email.from}</span><pre>{message.email.body}</pre><a href={`https://mail.google.com/mail/u/0/#inbox/${message.email.id}`} target="_blank" rel="noreferrer">Abrir en Gmail</a></div>}</div>)}
             {busy && <div className="chat-msg assistant"><b>Tuki</b><p className="chat-typing">…</p></div>}
           </div>
           {error && <p className="login-error">{error}</p>}
