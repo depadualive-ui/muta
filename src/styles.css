@@ -140,3 +140,5 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 
 .chat-thread{max-height:330px;overflow:auto;padding-right:3px;margin:8px 0}.chat-msg{margin:8px 0;padding:8px 9px;border:1px solid var(--line);background:var(--paper);border-radius:7px}.chat-msg.user{background:color-mix(in srgb,var(--celeste) 8%,var(--paper));border-color:color-mix(in srgb,var(--celeste) 25%,var(--line))}.chat-msg b{font:8px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--celeste)}.chat-msg p{margin:4px 0 0;font-size:10.5px;line-height:1.5;white-space:pre-wrap}.chat-typing{letter-spacing:.2em}.composer input{flex:1;border:0;background:transparent;color:var(--ink);font:11px inherit;outline:none}.composer button:disabled{opacity:.4}
+
+.personal-tuki{z-index:30}

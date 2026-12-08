@@ -394,6 +394,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
           })}
         </div>
       </main>
+      <button className="tuki-trigger personal-tuki" onClick={() => setChatOpen(true)}><img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Hablar contigo</small></span></button>
       {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} onClose={() => setChatOpen(false)} />}
     </div>
   );
