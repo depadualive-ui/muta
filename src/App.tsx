@@ -589,11 +589,12 @@ type SkillMeta = { id: string; name: string; description: string; source: string
 
 type PluginMeta = { id: string; name: string; version: string; description: string; source: string; mcpServers: string[] };
 
-function PluginsPanel({ onClose }: { onClose: () => void }) {
+function PluginsPanel({ userId, onClose }: { userId: string; onClose: () => void }) {
   const [plugins, setPlugins] = useState<PluginMeta[]>([]);
   const [tools, setTools] = useState<Record<string, { name: string; description: string }[]>>({});
   const [results, setResults] = useState<Record<string, string>>({});
   const [pending, setPending] = useState<{ plugin: string; server: string; tool: string; approvalId: string; args: Record<string, unknown> } | null>(null);
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     fetch('/api/plugins').then(response => response.ok ? response.json() : Promise.reject()).then(data => setPlugins(data.plugins || [])).catch(() => setError('No se pudieron cargar los plugins.'));
@@ -609,31 +610,38 @@ function PluginsPanel({ onClose }: { onClose: () => void }) {
       setTools(previous => ({ ...previous, [key]: [{ name: 'error', description: caught instanceof Error ? caught.message : 'Error MCP' }] }));
     }
   }
-  async function requestTool(pluginId: string, server: string, tool: string) {
+  async function runTool(plugin: string, server: string, tool: string, approvalId: string) {
+    try {
+      const response = await fetch('/api/mcp/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plugin, server, tool, approvalId }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'MCP no disponible.');
+      setResults(previous => ({ ...previous, [`${plugin}:${server}:${tool}`]: JSON.stringify(data.result) }));
+    } catch (caught) {
+      setResults(previous => ({ ...previous, [`${plugin}:${server}:${tool}`]: caught instanceof Error ? caught.message : 'Error MCP' }));
+    }
+  }
+  async function requestTool(plugin: string, server: string, tool: string) {
     try {
       const args = { text: 'Hola desde Muta' };
-      const response = await fetch('/api/mcp/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plugin: pluginId, server, tool, args }) });
+      const response = await fetch('/api/mcp/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plugin, server, tool, args, userId }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudo preparar la aprobación.');
-      setPending({ plugin: pluginId, server, tool, approvalId: data.approvalId, args });
+      if (data.policy === 'allow') { await runTool(plugin, server, tool, data.approvalId); return; }
+      setPending({ plugin, server, tool, approvalId: data.approvalId, args });
     } catch (caught) {
-      setResults(previous => ({ ...previous, [`${pluginId}:${server}:${tool}`]: caught instanceof Error ? caught.message : 'Error MCP' }));
+      setResults(previous => ({ ...previous, [`${plugin}:${server}:${tool}`]: caught instanceof Error ? caught.message : 'Error MCP' }));
     }
   }
   async function executePending() {
     if (!pending) return;
-    try {
-      const response = await fetch('/api/mcp/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plugin: pending.plugin, server: pending.server, tool: pending.tool, approvalId: pending.approvalId }) });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'MCP no disponible.');
-      setResults(previous => ({ ...previous, [`${pending.plugin}:${pending.server}:${pending.tool}`]: JSON.stringify(data.result) }));
-    } catch (caught) {
-      setResults(previous => ({ ...previous, [`${pending.plugin}:${pending.server}:${pending.tool}`]: caught instanceof Error ? caught.message : 'Error MCP' }));
-    } finally {
-      setPending(null);
+    if (remember) {
+      await fetch('/api/mcp/permissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: userId, plugin: pending.plugin, server: pending.server, tool: pending.tool, policy: 'allow' }) }).catch(() => {});
     }
+    const current = pending;
+    setPending(null);
+    setRemember(false);
+    await runTool(current.plugin, current.server, current.tool, current.approvalId);
   }
-
   return (
     <div className="modal-scrim skills-scrim" onClick={onClose}>
       <section className="skills-panel" onClick={event => event.stopPropagation()}>
@@ -641,7 +649,7 @@ function PluginsPanel({ onClose }: { onClose: () => void }) {
         <p className="fine">Un plugin puede aportar skills y servidores MCP. Las herramientas se listan, no se ejecutan solas.</p>
         {error && <p className="login-error">{error}</p>}
         <div className="skills-list">
-          {plugins.map(plugin => <article className="plugin-row" key={plugin.id}><div className="plugin-title"><b>{plugin.name}</b><span>{plugin.source} · v{plugin.version || '0.0'}</span></div><p>{plugin.description}</p>{plugin.mcpServers.map(server => { const key = `${plugin.id}:${server}`; return <div className="mcp-server" key={server}><div><b>MCP · {server}</b>{tools[key]?.map(tool => <span className="mcp-tool" key={tool.name}>{tool.name} — {tool.description}<button className="mcp-run" onClick={() => void requestTool(plugin.id, server, tool.name)}>Probar</button>{results[`${plugin.id}:${server}:${tool.name}`] && <pre className="mcp-result">{results[`${plugin.id}:${server}:${tool.name}`]}</pre>}</span>)}</div><button onClick={() => loadTools(plugin.id, server)}>Ver herramientas</button></div>; })}{pending && pending.plugin === plugin.id && <div className="mcp-confirm"><b>Confirmar {pending.tool}</b><span>Args: {JSON.stringify(pending.args)}</span><button onClick={() => void executePending()}>Ejecutar</button><button onClick={() => setPending(null)}>Cancelar</button></div>}{!plugin.mcpServers.length && <p className="fine">Solo skills.</p>}</article>)}
+          {plugins.map(plugin => <article className="plugin-row" key={plugin.id}><div className="plugin-title"><b>{plugin.name}</b><span>{plugin.source} · v{plugin.version || '0.0'}</span></div><p>{plugin.description}</p>{plugin.mcpServers.map(server => { const key = `${plugin.id}:${server}`; return <div className="mcp-server" key={server}><div><b>MCP · {server}</b>{tools[key]?.map(tool => <span className="mcp-tool" key={tool.name}>{tool.name} — {tool.description}<button className="mcp-run" onClick={() => void requestTool(plugin.id, server, tool.name)}>Probar</button>{results[`${plugin.id}:${server}:${tool.name}`] && <pre className="mcp-result">{results[`${plugin.id}:${server}:${tool.name}`]}</pre>}</span>)}</div><button onClick={() => loadTools(plugin.id, server)}>Ver herramientas</button></div>; })}{pending && pending.plugin === plugin.id && <div className="mcp-confirm"><b>Confirmar {pending.tool}</b><span>Args: {JSON.stringify(pending.args)}</span><label className="mcp-remember"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} /> Recordar</label><button onClick={() => void executePending()}>Ejecutar</button><button onClick={() => setPending(null)}>Cancelar</button></div>}{!plugin.mcpServers.length && <p className="fine">Solo skills.</p>}</article>)}
           {!plugins.length && !error && <p className="fine">No hay plugins instalados.</p>}
         </div>
       </section>
@@ -719,7 +727,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
       </aside>
       {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}
       {skillsOpen && <SkillsPanel activeId={skill?.id} onPick={picked => { setSkill(picked); setSkillsOpen(false); }} onClose={() => setSkillsOpen(false)} />}
-      {pluginsOpen && <PluginsPanel onClose={() => setPluginsOpen(false)} />}
+      {pluginsOpen && <PluginsPanel userId={user.id} onClose={() => setPluginsOpen(false)} />}
     </div>
   );
 }

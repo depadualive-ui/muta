@@ -21,6 +21,7 @@ const PROJECT_SKILLS = path.join(ROOT, '.agents', 'skills');
 const HOME_PLUGINS = path.join(MUTA_HOME, 'plugins');
 const PROJECT_PLUGINS = path.join(ROOT, 'plugins');
 const mcpApprovals = new Map();
+const PERMISSIONS_FILE = path.join(MUTA_HOME, 'permissions.json');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -248,6 +249,7 @@ function mcpServerConfig(pluginId, serverId) {
 async function mcpListTools(pluginId, serverId) {
   const { plugin, server } = mcpServerConfig(pluginId, serverId);
   const cwd = path.resolve(plugin.dir, server.cwd || '.');
+  if (!cwd.startsWith(path.resolve(plugin.dir))) throw new Error('MCP cwd fuera del plugin.');
   const command = server.command === 'node' ? process.execPath : server.command;
   const child = spawn(command, server.args || [], { cwd, env: { ...process.env, ...(server.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let buffer = '';
@@ -290,6 +292,7 @@ async function mcpListTools(pluginId, serverId) {
 async function mcpCallTool(pluginId, serverId, toolName, args = {}) {
   const { plugin, server } = mcpServerConfig(pluginId, serverId);
   const cwd = path.resolve(plugin.dir, server.cwd || '.');
+  if (!cwd.startsWith(path.resolve(plugin.dir))) throw new Error('MCP cwd fuera del plugin.');
   const command = server.command === 'node' ? process.execPath : server.command;
   const child = spawn(command, server.args || [], { cwd, env: { ...process.env, ...(server.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   let buffer = '';
@@ -322,6 +325,20 @@ async function mcpCallTool(pluginId, serverId, toolName, args = {}) {
     const result = await resultPromise;
     return result.result || result.error || { content: [] };
   } finally { child.kill(); }
+}
+
+function readPermissions() {
+  try { return JSON.parse(fs.readFileSync(PERMISSIONS_FILE, 'utf8')); } catch { return {}; }
+}
+
+function writePermissions(data) {
+  fs.mkdirSync(MUTA_HOME, { recursive: true });
+  fs.writeFileSync(PERMISSIONS_FILE, JSON.stringify(data, null, 2));
+}
+
+function mcpPolicy(userId, plugin, server, tool) {
+  const permissions = readPermissions();
+  return permissions?.[userId]?.[plugin]?.[server]?.[tool] || 'prompt';
 }
 
 async function body(req) {
@@ -514,17 +531,33 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
     }
+    if (url.pathname === '/api/mcp/permissions' && req.method === 'GET') {
+      const user = url.searchParams.get('user');
+      if (!user) return json(res, 400, { error: 'Falta user.' });
+      return json(res, 200, { user, permissions: readPermissions()[user] || {} });
+    }
+    if (url.pathname === '/api/mcp/permissions' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.user || !input.plugin || !input.server || !input.tool || !['allow', 'prompt', 'deny'].includes(input.policy)) return json(res, 400, { error: 'Permiso inválido.' });
+      const permissions = readPermissions();
+      permissions[input.user] ||= {};
+      permissions[input.user][input.plugin] ||= {};
+      permissions[input.user][input.plugin][input.server] ||= {};
+      permissions[input.user][input.plugin][input.server][input.tool] = input.policy;
+      writePermissions(permissions);
+      return json(res, 200, { ok: true, policy: input.policy });
+    }
     if (url.pathname === '/api/mcp/approve' && req.method === 'POST') {
       const input = await body(req);
       if (!input.plugin || !input.server || !input.tool) return json(res, 400, { error: 'Faltan plugin, server o tool.' });
       const plugin = discoverPlugins().find(item => item.id === input.plugin);
       if (!plugin) return json(res, 404, { error: 'Plugin no encontrado.' });
       if (!plugin.mcpServers[input.server]) return json(res, 404, { error: 'Servidor MCP no encontrado.' });
-      const policy = plugin.permissions?.tools?.[input.tool] || 'prompt';
+      const policy = mcpPolicy(input.userId || 'local', input.plugin, input.server, input.tool);
       if (policy === 'deny') return json(res, 403, { error: 'Herramienta bloqueada por permisos.' });
       const approvalId = b64url(crypto.randomBytes(24));
-      mcpApprovals.set(approvalId, { plugin: input.plugin, server: input.server, tool: input.tool, args: input.args || {}, expiresAt: Date.now() + 120000 });
-      return json(res, 200, { approvalId, plugin: input.plugin, server: input.server, tool: input.tool, args: input.args || {}, expiresIn: 120 });
+      mcpApprovals.set(approvalId, { plugin: input.plugin, server: input.server, tool: input.tool, userId: input.userId || 'local', args: input.args || {}, expiresAt: Date.now() + 120000 });
+      return json(res, 200, { approvalId, plugin: input.plugin, server: input.server, tool: input.tool, args: input.args || {}, policy, expiresIn: 120 });
     }
     if (url.pathname === '/api/mcp/call' && req.method === 'POST') {
       const input = await body(req);

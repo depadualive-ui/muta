@@ -122,10 +122,69 @@ Llamada:
 - Sin firmas.
 - Permisos básicos en `plugin.json` (`allow`, `prompt`, `deny`).
 - Sin UI para instalar plugins.
-- Sin aislamiento de proceso más allá del sandbox del sidecar.
+- Sandbox de proceso básico; no es aislamiento de SO.
 
 ## Siguiente paso
 
 - Permisos por herramienta.
 - Aprobación humana antes de `tools/call`.
 - Instalación desde carpeta o marketplace.
+
+
+## Permisos persistentes
+
+Archivo:
+
+```
+~/.muta/permissions.json
+```
+
+Formato:
+
+```json
+{
+  "nuria": {
+    "muta-echo": {
+      "echo": {
+        "echo": "allow"
+      }
+    }
+  }
+}
+```
+
+API:
+
+```http
+GET  /api/mcp/permissions?user=nuria
+POST /api/mcp/permissions
+```
+
+```json
+{
+  "user": "nuria",
+  "plugin": "muta-echo",
+  "server": "echo",
+  "tool": "echo",
+  "policy": "allow"
+}
+```
+
+En la confirmación puedes marcar **Recordar** para guardar `allow`.
+
+## Sandbox de proceso
+
+No es un sandbox de sistema operativo. Ahora mismo:
+
+- no se usa shell;
+- `cwd` debe quedar dentro del plugin;
+- timeout de 12 s;
+- el proceso se mata al terminar;
+- el entorno hereda variables del sidecar.
+
+Falta:
+
+- Job Object de Windows;
+- límite de memoria;
+- usuario de Windows de baja integridad;
+- allowlist de comandos.
