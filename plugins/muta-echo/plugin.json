@@ -1,0 +1,12 @@
+{
+  "name": "muta-echo",
+  "version": "0.1.0",
+  "description": "Plugin de ejemplo: servidor MCP que devuelve el texto recibido.",
+  "mcpServers": {
+    "echo": {
+      "command": "node",
+      "args": ["server.mjs"],
+      "cwd": "."
+    }
+  }
+}

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const CURRENT_DIR = typeof __filename !== 'undefined' ? path.dirname(__filename) : path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,8 @@ const BRIEFINGS_FILE = path.join(DATA_DIR, 'briefings.json');
 const MUTA_HOME = process.env.MUTA_HOME || path.join(os.homedir(), '.muta');
 const HOME_SKILLS = path.join(MUTA_HOME, 'skills');
 const PROJECT_SKILLS = path.join(ROOT, '.agents', 'skills');
+const HOME_PLUGINS = path.join(MUTA_HOME, 'plugins');
+const PROJECT_PLUGINS = path.join(ROOT, 'plugins');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -118,7 +121,7 @@ function classifyMail(subject, snippet, from) {
   return { bucket: 'info', reason: 'Información sin acción inmediata.' };
 }
 
-async function tukiChat(messages, userName = '', mailContext = '') {
+async function tukiChat(messages, userName = '', mailContext = '', skill = null) {
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -127,7 +130,7 @@ async function tukiChat(messages, userName = '', mailContext = '') {
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `Eres Tuki, el asistente personal de Muta. El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}` },
+        { role: 'system', content: `Eres Tuki, el asistente personal de Muta. El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}` },
         ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
@@ -209,6 +212,115 @@ function discoverSkills() {
     }
   }
   return [...found.values()];
+}
+
+function readJson(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+function discoverPlugins() {
+  ensureMutaHome();
+  const found = new Map();
+  for (const [source, root] of [['project', PROJECT_PLUGINS], ['home', HOME_PLUGINS]]) {
+    if (!fs.existsSync(root)) continue;
+    for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const dir = path.join(root, entry.name);
+      const manifest = readJson(path.join(dir, 'plugin.json')) || readJson(path.join(dir, '.muta-plugin', 'plugin.json')) || readJson(path.join(dir, '.codex-plugin', 'plugin.json'));
+      if (!manifest?.name) continue;
+      const mcpFile = readJson(path.join(dir, '.mcp.json'));
+      const mcpServers = { ...(manifest.mcpServers || {}), ...(mcpFile?.mcpServers || {}) };
+      const plugin = { id: manifest.name, name: manifest.name, version: manifest.version || '', description: manifest.description || '', source, dir, mcpServers, skills: manifest.skills || '' };
+      if (!found.has(plugin.id) || source === 'home') found.set(plugin.id, plugin);
+    }
+  }
+  return [...found.values()];
+}
+
+function mcpServerConfig(pluginId, serverId) {
+  const plugin = discoverPlugins().find(item => item.id === pluginId);
+  const server = plugin?.mcpServers?.[serverId];
+  if (!plugin || !server) throw new Error('Servidor MCP no encontrado.');
+  return { plugin, server };
+}
+
+async function mcpListTools(pluginId, serverId) {
+  const { plugin, server } = mcpServerConfig(pluginId, serverId);
+  const cwd = path.resolve(plugin.dir, server.cwd || '.');
+  const command = server.command === 'node' ? process.execPath : server.command;
+  const child = spawn(command, server.args || [], { cwd, env: { ...process.env, ...(server.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let buffer = '';
+  let nextId = 1;
+  const pending = new Map();
+  const send = (message) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const waitFor = (id, timeout = 12000) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Timeout MCP')), timeout);
+    pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); }, reject });
+  });
+  child.stdout.on('data', chunk => {
+    buffer += chunk.toString();
+    let index;
+    while ((index = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      if (!line) continue;
+      try {
+        const message = JSON.parse(line);
+        if (message.id && pending.has(message.id)) { pending.get(message.id).resolve(message); pending.delete(message.id); }
+      } catch { /* línea no JSON */ }
+    }
+  });
+  child.stderr.on('data', () => {});
+  try {
+    const init = waitFor(nextId);
+    send({ jsonrpc: '2.0', id: nextId++, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'muta', version: '0.1' } } });
+    await init;
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    const toolsId = nextId++;
+    const toolsPromise = waitFor(toolsId);
+    send({ jsonrpc: '2.0', id: toolsId, method: 'tools/list', params: {} });
+    const tools = await toolsPromise;
+    return (tools.result?.tools || []).map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema || {} }));
+  } finally {
+    child.kill();
+  }
+}
+
+async function mcpCallTool(pluginId, serverId, toolName, args = {}) {
+  const { plugin, server } = mcpServerConfig(pluginId, serverId);
+  const cwd = path.resolve(plugin.dir, server.cwd || '.');
+  const command = server.command === 'node' ? process.execPath : server.command;
+  const child = spawn(command, server.args || [], { cwd, env: { ...process.env, ...(server.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  let buffer = '';
+  let nextId = 1;
+  const pending = new Map();
+  const send = message => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const waitFor = (id, timeout = 12000) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error('Timeout MCP')); }, timeout);
+    pending.set(id, { resolve: value => { clearTimeout(timer); resolve(value); } });
+  });
+  child.stdout.on('data', chunk => {
+    buffer += chunk.toString();
+    let index;
+    while ((index = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, index).trim();
+      buffer = buffer.slice(index + 1);
+      if (!line) continue;
+      try { const message = JSON.parse(line); if (message.id && pending.has(message.id)) { pending.get(message.id).resolve(message); pending.delete(message.id); } } catch { }
+    }
+  });
+  child.stderr.on('data', () => {});
+  try {
+    const init = waitFor(nextId);
+    send({ jsonrpc: '2.0', id: nextId++, method: 'initialize', params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'muta', version: '0.1' } } });
+    await init;
+    send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    const callId = nextId++;
+    const resultPromise = waitFor(callId);
+    send({ jsonrpc: '2.0', id: callId, method: 'tools/call', params: { name: toolName, arguments: args } });
+    const result = await resultPromise;
+    return result.result || result.error || { content: [] };
+  } finally { child.kill(); }
 }
 
 async function body(req) {
@@ -389,13 +501,30 @@ const server = http.createServer(async (req, res) => {
           }
           return json(res, 200, { reply: 'No encuentro ese correo en los no leídos. Dime el asunto exacto y lo muestro.', gmailContext: true });
         }
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext), gmailContext: Boolean(mailContext) });
+        const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill), gmailContext: Boolean(mailContext), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }
     if (url.pathname === '/api/home') {
       ensureMutaHome();
       return json(res, 200, { home: MUTA_HOME, skills: discoverSkills().length, config: path.join(MUTA_HOME, 'config.toml') });
+    }
+    if (url.pathname === '/api/mcp/call' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.plugin || !input.server || !input.tool) return json(res, 400, { error: 'Faltan plugin, server o tool.' });
+      try { return json(res, 200, { result: await mcpCallTool(input.plugin, input.server, input.tool, input.args || {}) }); }
+      catch (error) { return json(res, 502, { error: error.message }); }
+    }
+    if (url.pathname === '/api/plugins') {
+      return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
+    }
+    if (url.pathname === '/api/mcp/tools') {
+      const plugin = url.searchParams.get('plugin');
+      const server = url.searchParams.get('server');
+      if (!plugin || !server) return json(res, 400, { error: 'Faltan plugin y server.' });
+      try { return json(res, 200, { tools: await mcpListTools(plugin, server) }); }
+      catch (error) { return json(res, 502, { error: error.message }); }
     }
     if (url.pathname === '/api/skills') {
       return json(res, 200, { home: MUTA_HOME, skills: discoverSkills().map(({ body, ...skill }) => skill) });

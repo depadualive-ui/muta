@@ -587,6 +587,54 @@ function EmailWorkspace({ lang, email, name, onClose }: { lang: Lang; email: Mai
 
 type SkillMeta = { id: string; name: string; description: string; source: string };
 
+type PluginMeta = { id: string; name: string; version: string; description: string; source: string; mcpServers: string[] };
+
+function PluginsPanel({ onClose }: { onClose: () => void }) {
+  const [plugins, setPlugins] = useState<PluginMeta[]>([]);
+  const [tools, setTools] = useState<Record<string, { name: string; description: string }[]>>({});
+  const [results, setResults] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  useEffect(() => {
+    fetch('/api/plugins').then(response => response.ok ? response.json() : Promise.reject()).then(data => setPlugins(data.plugins || [])).catch(() => setError('No se pudieron cargar los plugins.'));
+  }, []);
+  async function loadTools(pluginId: string, server: string) {
+    const key = `${pluginId}:${server}`;
+    try {
+      const response = await fetch(`/api/mcp/tools?plugin=${encodeURIComponent(pluginId)}&server=${encodeURIComponent(server)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'MCP no disponible.');
+      setTools(previous => ({ ...previous, [key]: data.tools || [] }));
+    } catch (caught) {
+      setTools(previous => ({ ...previous, [key]: [{ name: 'error', description: caught instanceof Error ? caught.message : 'Error MCP' }] }));
+    }
+  }
+  async function callTool(pluginId: string, server: string, tool: string) {
+    const key = `${pluginId}:${server}:${tool}`;
+    try {
+      const response = await fetch('/api/mcp/call', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plugin: pluginId, server, tool, args: { text: 'Hola desde Muta' } }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'MCP no disponible.');
+      setResults(previous => ({ ...previous, [key]: JSON.stringify(data.result) }));
+    } catch (caught) {
+      setResults(previous => ({ ...previous, [key]: caught instanceof Error ? caught.message : 'Error MCP' }));
+    }
+  }
+
+  return (
+    <div className="modal-scrim skills-scrim" onClick={onClose}>
+      <section className="skills-panel" onClick={event => event.stopPropagation()}>
+        <header><div><p className="kicker">MUTA_HOME</p><h2>Plugins y MCP</h2></div><button onClick={onClose}>Cerrar</button></header>
+        <p className="fine">Un plugin puede aportar skills y servidores MCP. Las herramientas se listan, no se ejecutan solas.</p>
+        {error && <p className="login-error">{error}</p>}
+        <div className="skills-list">
+          {plugins.map(plugin => <article className="plugin-row" key={plugin.id}><div className="plugin-title"><b>{plugin.name}</b><span>{plugin.source} · v{plugin.version || '0.0'}</span></div><p>{plugin.description}</p>{plugin.mcpServers.map(server => { const key = `${plugin.id}:${server}`; return <div className="mcp-server" key={server}><div><b>MCP · {server}</b>{tools[key]?.map(tool => <span className="mcp-tool" key={tool.name}>{tool.name} — {tool.description}<button className="mcp-run" onClick={() => void callTool(plugin.id, server, tool.name)}>Probar</button>{results[`${plugin.id}:${server}:${tool.name}`] && <pre className="mcp-result">{results[`${plugin.id}:${server}:${tool.name}`]}</pre>}</span>)}</div><button onClick={() => loadTools(plugin.id, server)}>Ver herramientas</button></div>; })}{!plugin.mcpServers.length && <p className="fine">Solo skills.</p>}</article>)}
+          {!plugins.length && !error && <p className="fine">No hay plugins instalados.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function SkillsPanel({ activeId, onPick, onClose }: { activeId?: string | null; onPick: (skill: SkillMeta) => void; onClose: () => void }) {
   const [skills, setSkills] = useState<SkillMeta[]>([]);
   const [error, setError] = useState('');
@@ -617,6 +665,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
   const [error, setError] = useState('');
   const [openEmail, setOpenEmail] = useState<MailView | null>(null);
   const [skillsOpen, setSkillsOpen] = useState(false);
+  const [pluginsOpen, setPluginsOpen] = useState(false);
   const [skill, setSkill] = useState<SkillMeta | null>(null);
   async function send() {
     const text = input.trim();
@@ -640,7 +689,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
   return (
     <div className="tuki-overlay" onClick={onClose}>
       <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
-        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
+        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="chat-thread">
@@ -656,6 +705,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
       </aside>
       {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}
       {skillsOpen && <SkillsPanel activeId={skill?.id} onPick={picked => { setSkill(picked); setSkillsOpen(false); }} onClose={() => setSkillsOpen(false)} />}
+      {pluginsOpen && <PluginsPanel onClose={() => setPluginsOpen(false)} />}
     </div>
   );
 }
