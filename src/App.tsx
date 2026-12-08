@@ -34,6 +34,7 @@ const DEPTS: Dept[] = [
 
 type Employee = { id: 'nuria' | 'antonio' | 'miguel'; name: string; deptId: DeptId; role: string; email: string; password: string };
 type DeskConfig = { department: DeptId; role: string; start: string; end: string; modules: string[] };
+type GoogleUser = { id: string; name: string; email: string; picture?: string; personal: true };
 type RemoteClassification = { department: DeptId | null; procedure: string; confidence: number; reason: string; steps: string[]; model?: string };
 
 const USERS: Employee[] = [
@@ -121,6 +122,7 @@ function load() {
 
 export default function App() {
   const [state, setState] = useState(load);
+  const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('muta-v2-lang') === 'en' ? 'en' : 'es'));
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('muta-v2-theme') === 'dark' ? 'dark' : 'light'));
   const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
@@ -139,6 +141,7 @@ export default function App() {
   const [toast, setToast] = useState('');
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
+  useEffect(() => { fetch('/api/auth/google/me').then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setGoogleUser(data.user); }).catch(() => {}); }, []);
   useEffect(() => { localStorage.setItem('muta-v2-lang', lang); localStorage.setItem('muta-v2-theme', theme); document.documentElement.lang = lang; document.documentElement.dataset.theme = theme; }, [lang, theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3500); return () => clearTimeout(t); }, [toast]);
 
@@ -264,6 +267,8 @@ export default function App() {
     setSelectedId('');
   }
 
+  if (googleUser) return <PersonalDesk user={googleUser} onLogout={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
+
   if (!user) {
     return <Login lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
   }
@@ -346,6 +351,52 @@ export default function App() {
   );
 }
 
+function PersonalDesk({ user, onLogout }: { user: GoogleUser; onLogout: () => void }) {
+  const [messages, setMessages] = useState<{ id: string; subject: string; from: string; snippet: string; bucket: string; reason: string }[]>([]);
+  const [status, setStatus] = useState('Cargando correo…');
+  async function load() {
+    setStatus('Cargando correo…');
+    try {
+      const response = await fetch('/api/gmail/messages');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Gmail no disponible');
+      setMessages(data.messages || []);
+      setStatus('');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Gmail no disponible');
+    }
+  }
+  useEffect(() => { void load(); }, []);
+  return (
+    <div className="personal-desk">
+      <div className="personal-top"><span className="word">muta<span>.</span></span><span>Cuenta personal · Tuki</span></div>
+      <main className="personal-main">
+        <p className="kicker">Tuki · Correo personal</p>
+        <h1>Hola, {user.name}.</h1>
+        <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
+        <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={onLogout}>Desconectar</button></div>
+        {status && <p className="fine">{status}</p>}
+        <div className="mail-groups">
+          {[
+            { key: 'action', label: 'Requiere respuesta', hint: 'Pregunta, decisión o confirmación' },
+            { key: 'waiting', label: 'Esperando', hint: 'Algo pendiente o en espera' },
+            { key: 'info', label: 'Solo información', hint: 'Sin acción inmediata' },
+            { key: 'noise', label: 'Ruido', hint: 'Automático o boletín' },
+          ].map(group => {
+            const items = messages.filter(message => message.bucket === group.key);
+            return <section className="mail-group" key={group.key}>
+              <div className="inbox-head"><b>{group.label}</b><span>{items.length}</span></div>
+              <p className="mail-hint">{group.hint}</p>
+              {items.map(message => <article className="mail" key={message.id}><b>{message.subject}</b><span>{message.from}</span><p>{message.snippet}</p><small>{message.reason}</small></article>)}
+              {!items.length && <p className="mail-empty">Nada por aquí.</p>}
+            </section>;
+          })}
+        </div>
+      </main>
+    </div>
+  );
+}
+
 function DepartmentView({ lang, dept, user, incidents, selected, onSelect, onDecide, onHome, onNew }: {
   lang: Lang; dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
 }) {
@@ -410,7 +461,7 @@ function DepartmentView({ lang, dept, user, incidents, selected, onSelect, onDec
 function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLang: (lang: Lang) => void; theme: 'light' | 'dark'; setTheme: (theme: 'light' | 'dark') => void; onLogin: (user: Employee) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [googleInfo, setGoogleInfo] = useState(false);
+  const [googleError, setGoogleError] = useState(() => new URLSearchParams(window.location.search).get('google') === 'error');
   const [error, setError] = useState('');
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -433,10 +484,10 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
             {error && <p className="login-error">{error}</p>}
             <button className="primary" type="submit">{t(lang, 'login.enter')}</button>
             <div className="login-divider"><span>{lang === 'en' ? 'or' : 'o'}</span></div>
-            <button type="button" className="google-btn" onClick={() => setGoogleInfo(true)}>
+            <button type="button" className="google-btn" onClick={() => { setGoogleError(false); window.location.assign('/api/auth/google/start'); }}>
               <span className="google-g">G</span>{lang === 'en' ? 'Continue with Google' : 'Continuar con Google'}
             </button>
-            {googleInfo && <p className="google-setup">{lang === 'en' ? 'Google OAuth is not configured yet. We need a client_id to create a real session. No account has been connected.' : 'Google OAuth aún no está configurado. Falta el client_id para crear una sesión real. No se ha conectado ninguna cuenta.'}</p>}
+            {googleError && <p className="google-setup">{lang === 'en' ? 'Google sign-in failed. Check the OAuth client and redirect URI.' : 'No se pudo conectar con Google. Revisa el cliente OAuth y la URI de redirección.'}</p>}
             <small>{t(lang, 'login.note')}</small>
           </form>
         </div>

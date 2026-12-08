@@ -1,0 +1,103 @@
+# Tuki — contrato de capacidades
+
+## Identidad
+
+Tuki es el asistente **personal** del usuario. No es Mut ni forma parte de la infraestructura de la empresa.
+
+## Misión
+
+Quitarle al usuario trabajo repetitivo de su día:
+
+- correo;
+- agenda;
+- tareas;
+- preparación de información.
+
+## Modo inicial: sugerir, no actuar
+
+En la primera versión Tuki:
+
+- lee;
+- resume;
+- ordena;
+- propone.
+
+No envía, no borra, no cancela y no modifica nada sin aprobación explícita.
+
+## Qué puede hacer
+
+| Capacidad | Estado inicial |
+|---|---|
+| Leer correo no leído | Sí, `gmail.readonly` |
+| Resumir correos | Sí |
+| Detectar tareas y fechas | Sí |
+| Preparar respuesta | Sí, como borrador |
+| Enviar correo | No; requiere aprobación |
+| Leer calendario | Sí, cuando se conecte |
+| Crear eventos | Solo con aprobación |
+| Recordatorios | Sí |
+| Briefing de mañana | Sí |
+| KPIs preparados por Mut | Solo resúmenes autorizados |
+
+## Qué no puede hacer
+
+- Ver la infraestructura de la empresa.
+- Leer el ERP, nóminas o expedientes.
+- Enviar correos automáticamente.
+- Borrar correos.
+- Compartir datos personales con Mut.
+- Actuar fuera del horario configurado.
+- Inventar importes, fechas o personas.
+
+## Límites de datos
+
+- El correo es personal.
+- Mut no recibe correos crudos.
+- Tuki puede recibir de Mut un resumen agregado.
+- El token de Gmail no se guarda en localStorage.
+- Toda acción queda registrada.
+
+## Flujo de mañana
+
+1. Tuki consulta correos no leídos.
+2. Agrupa por urgencia.
+3. Extrae tareas y fechas.
+4. Prepara un briefing corto.
+5. El usuario decide qué hacer.
+
+## Flujo de respuesta
+
+1. El usuario pide “prepara respuesta a este correo”.
+2. Tuki redacta un borrador.
+3. El usuario revisa.
+4. Solo entonces se envía.
+
+## Memoria
+
+Tuki puede recordar:
+
+- tono preferido;
+- horario;
+- personas relevantes;
+- temas abiertos.
+
+No puede recordar datos de empresa sin autorización.
+
+## Métricas
+
+- correos resumidos;
+- tareas detectadas;
+- borradores aceptados;
+- tiempo ahorrado estimado;
+- acciones rechazadas.
+
+## Siguiente paso
+
+Implementar el **briefing de correo**:
+
+- no leídos;
+- prioridad;
+- tareas;
+- borrador de resumen.
+
+Sin envío automático.

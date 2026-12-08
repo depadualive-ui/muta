@@ -51,6 +51,70 @@ function makeBriefing(items) {
   return lines;
 }
 
+
+const GOOGLE_FILE = path.join(ROOT, 'google-oauth.json');
+const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly'];
+const states = new Map();
+const sessions = new Map();
+
+function googleConfig() {
+  const raw = JSON.parse(fs.readFileSync(GOOGLE_FILE, 'utf8'));
+  const c = raw.installed || raw.web;
+  return { clientId: c.client_id, clientSecret: c.client_secret, redirectUri: process.env.GOOGLE_REDIRECT_URI || c.redirect_uris?.[0] || `http://127.0.0.1:${PORT}/api/auth/google/callback` };
+}
+
+function b64url(buffer) {
+  return Buffer.from(buffer).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function cookies(req) {
+  return Object.fromEntries((req.headers.cookie || '').split(';').map(part => part.trim().split('=')).filter(pair => pair.length === 2));
+}
+
+function currentSession(req) {
+  const sid = cookies(req).muta_session;
+  return sid ? sessions.get(sid) : null;
+}
+
+function decodeIdToken(token) {
+  const payload = token.split('.')[1];
+  return JSON.parse(Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+}
+
+async function gmailMessages(session) {
+  const listResponse = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=6&q=is%3Aunread', {
+    headers: { Authorization: `Bearer ${session.tokens.access_token}` },
+  });
+  if (!listResponse.ok) throw new Error(`Gmail ${listResponse.status}`);
+  const list = await listResponse.json();
+  const ids = (list.messages || []).map(item => item.id);
+  return Promise.all(ids.map(async id => {
+    const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`, {
+      headers: { Authorization: `Bearer ${session.tokens.access_token}` },
+    });
+    if (!response.ok) return { id, subject: 'Sin asunto', from: '', date: '' };
+    const item = await response.json();
+    const headers = Object.fromEntries((item.payload?.headers || []).map(h => [h.name.toLowerCase(), h.value]));
+    const subject = headers.subject || 'Sin asunto';
+    const snippet = item.snippet || '';
+    return { id, subject, from: headers.from || '', date: headers.date || '', snippet, ...classifyMail(subject, snippet, headers.from || '') };
+  }));
+}
+
+function classifyMail(subject, snippet, from) {
+  const text = `${subject} ${snippet} ${from}`.toLowerCase();
+  if (/no-?reply|newsletter|notificaci[oó]n|promoci[oó]n|oferta|linkedin|github|facturaci[oó]n autom[aá]tica/.test(text)) {
+    return { bucket: 'noise', reason: 'Remitente automático o boletín.' };
+  }
+  if (/pendiente|esperando|te confirmo|te env[ií]o|quedo a la espera|en cuanto/.test(text)) {
+    return { bucket: 'waiting', reason: 'Hay algo pendiente o en espera.' };
+  }
+  if (/\?|necesito|puedes|podr[ií]as|confirmar|responder|urgente|plazo|fecha l[ií]mite|aprobaci[oó]n/.test(text)) {
+    return { bucket: 'action', reason: 'Pide una respuesta, confirmación o decisión.' };
+  }
+  return { bucket: 'info', reason: 'Información sin acción inmediata.' };
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -118,7 +182,86 @@ function serve(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   try {
+    if (url.pathname === '/api/auth/google/start') {
+      try {
+        const config = googleConfig();
+        const state = b64url(crypto.randomBytes(24));
+        const verifier = b64url(crypto.randomBytes(48));
+        const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+        states.set(state, { verifier, createdAt: Date.now() });
+        const params = new URLSearchParams({
+          client_id: config.clientId,
+          redirect_uri: config.redirectUri,
+          response_type: 'code',
+          scope: GOOGLE_SCOPES.join(' '),
+          access_type: 'offline',
+          prompt: 'consent',
+          state,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+        });
+        res.writeHead(302, { Location: `https://accounts.google.com/o/oauth2/v2/auth?${params}` });
+        return res.end();
+      } catch (error) {
+        return json(res, 503, { error: `Google OAuth no configurado: ${error.message}` });
+      }
+    }
+    if (url.pathname === '/api/auth/google/callback') {
+      const state = url.searchParams.get('state');
+      const code = url.searchParams.get('code');
+      const entry = state && states.get(state);
+      states.delete(state);
+      if (!entry || !code || Date.now() - entry.createdAt > 10 * 60 * 1000) {
+        res.writeHead(302, { Location: '/?google=error' });
+        return res.end();
+      }
+      try {
+        const config = googleConfig();
+        const response = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            client_id: config.clientId,
+            client_secret: config.clientSecret,
+            code,
+            code_verifier: entry.verifier,
+            grant_type: 'authorization_code',
+            redirect_uri: config.redirectUri,
+          }),
+        });
+        const tokens = await response.json();
+        if (!response.ok || !tokens.id_token) throw new Error(tokens.error_description || 'Sin id_token');
+        const profile = decodeIdToken(tokens.id_token);
+        const sid = b64url(crypto.randomBytes(32));
+        sessions.set(sid, { tokens, user: { id: `google:${profile.sub}`, name: profile.name || profile.email, email: profile.email, picture: profile.picture || '', personal: true } });
+        res.writeHead(302, { 'Set-Cookie': `muta_session=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, Location: '/?google=ok' });
+        return res.end();
+      } catch {
+        res.writeHead(302, { Location: '/?google=error' });
+        return res.end();
+      }
+    }
+    if (url.pathname === '/api/auth/google/me') {
+      const session = currentSession(req);
+      return session ? json(res, 200, { user: session.user }) : json(res, 401, { error: 'No session' });
+    }
+    if (url.pathname === '/api/auth/google/logout' && req.method === 'POST') {
+      const sid = cookies(req).muta_session;
+      if (sid) sessions.delete(sid);
+      res.writeHead(200, { 'Set-Cookie': 'muta_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+    if (url.pathname === '/api/gmail/messages') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      try {
+        return json(res, 200, { messages: await gmailMessages(session) });
+      } catch (error) {
+        return json(res, 502, { error: `Gmail no disponible: ${error.message}` });
+      }
+    }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
+
     if (url.pathname === '/api/desk' && req.method === 'POST') {
       const input = await body(req);
       const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);

@@ -124,3 +124,16 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 [data-theme="dark"] .onboard,
 [data-theme="dark"] .user-select { background-image: url('/pattern-muta-dark.png'); }
 .rail, .top, .card, .dept, .incident-item, .dept-list, .incident-detail, .context, .tuki-panel, .modal { background-image: none; }
+
+
+.personal-desk{min-height:100vh;background:var(--paper);background-image:url('/pattern-muta-light.png');background-size:900px 900px;padding:24px 42px;display:flex;flex-direction:column;position:relative}
+[data-theme="dark"] .personal-desk{background-image:url('/pattern-muta-dark.png');background-color:var(--paper)}
+.personal-top{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:14px;font:8px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--graphite)}
+.personal-main{width:min(760px,100%);margin:auto;padding:40px 0}
+.personal-main h1{font-size:clamp(42px,6vw,64px);margin:6px 0 8px}
+.personal-actions{display:flex;gap:8px;margin:20px 0}.personal-actions button{border:1px solid var(--line);background:var(--paper2);border-radius:6px;padding:8px 11px;font-size:10px}.personal-actions .primary{background:var(--celeste);border-color:var(--celeste);color:#fff}
+.inbox{border:1px solid var(--line);background:var(--paper2);margin-top:18px}.inbox-head{display:flex;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line);font:8px var(--mono);text-transform:uppercase;letter-spacing:.08em}.mail{padding:11px 12px;border-bottom:1px solid var(--line)}.mail:last-child{border-bottom:0}.mail b{display:block;font-size:11px}.mail span{display:block;color:var(--graphite);font-size:9px;margin-top:3px}.mail p{margin:5px 0 0;color:var(--graphite);font-size:9.5px;line-height:1.45}
+
+
+.mail-groups{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.mail-group{border:1px solid var(--line);background:var(--paper2);min-height:150px}.mail-hint{margin:7px 12px;color:var(--graphite);font-size:9px}.mail-empty{margin:12px;color:var(--graphite);font-size:9px}.mail small{display:block;margin-top:5px;color:var(--celeste);font:8px var(--mono)}
+@media(max-width:700px){.mail-groups{grid-template-columns:1fr}}
