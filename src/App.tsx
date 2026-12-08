@@ -125,6 +125,8 @@ export default function App() {
   const [state, setState] = useState(load);
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('muta-v2-lang') === 'en' ? 'en' : 'es'));
+  const [railCollapsed, setRailCollapsed] = useState(() => localStorage.getItem('muta-v2-rail') === 'closed');
+  const [contextCollapsed, setContextCollapsed] = useState(() => localStorage.getItem('muta-v2-context') === 'closed');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('muta-v2-theme') === 'dark' ? 'dark' : 'light'));
   const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
   const user = USERS.find(item => item.id === userId);
@@ -144,6 +146,7 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
   useEffect(() => { fetch('/api/auth/google/me').then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setGoogleUser(data.user); }).catch(() => {}); }, []);
+  useEffect(() => { localStorage.setItem('muta-v2-rail', railCollapsed ? 'closed' : 'open'); localStorage.setItem('muta-v2-context', contextCollapsed ? 'closed' : 'open'); }, [railCollapsed, contextCollapsed]);
   useEffect(() => { localStorage.setItem('muta-v2-lang', lang); localStorage.setItem('muta-v2-theme', theme); document.documentElement.lang = lang; document.documentElement.dataset.theme = theme; }, [lang, theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3500); return () => clearTimeout(t); }, [toast]);
 
@@ -279,7 +282,7 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app ${railCollapsed ? 'rail-collapsed' : ''}`}>
       <aside className="rail">
         <div className="brand"><span className="mark"><i /></span><span className="word">muta<span>.</span></span></div>
         <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
@@ -293,6 +296,7 @@ export default function App() {
 
       <main className="main">
         <header className="top">
+          <div className="top-tools"><button onClick={() => setRailCollapsed(value => !value)} title="Mostrar u ocultar panel izquierdo">☰</button><button onClick={() => setContextCollapsed(value => !value)} title="Mostrar u ocultar panel derecho">▥</button></div>
           <span>Muta <b>/</b> {page === 'home' ? 'Mapa de agentes' : `${dept.name} · Mut`}</span>
           <span>{page === 'home' ? 'Aurora Suministros · demo' : `${dept.approver} · ${dept.name}`}</span>
         </header>
@@ -331,7 +335,7 @@ export default function App() {
             <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
           </section>
         ) : (
-          <DepartmentView lang={lang} dept={dept} user={user} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
+          <DepartmentView lang={lang} dept={dept} user={user} contextOpen={!contextCollapsed} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
         )}
       </main>
 
@@ -402,11 +406,11 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   );
 }
 
-function DepartmentView({ lang, dept, user, incidents, selected, onSelect, onDecide, onHome, onNew }: {
-  lang: Lang; dept: Dept; user: Employee; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
+function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selected, onSelect, onDecide, onHome, onNew }: {
+  lang: Lang; dept: Dept; user: Employee; contextOpen?: boolean; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
 }) {
   return (
-    <div className="dept-view">
+    <div className={`dept-view ${contextOpen ? '' : 'context-collapsed'}`}>
       <div className="dept-list">
         <div className="dept-list-head"><button onClick={onHome}>← Mi Mut</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p><button className="new-inline" onClick={onNew}>+ Nueva incidencia</button></div>
         {incidents.map(item => (
