@@ -343,7 +343,7 @@ export default function App() {
           {sleeping && <button onClick={() => { setSleeping(false); setTuki(true); }}>Volver por la mañana</button>}
         </div>
       )}
-      {tuki && <TukiOverlay lang={lang} user={user} briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
+      {tuki && <TukiOverlay lang={lang} user={user} dock briefing={briefing} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
       {intro && <TukiIntro lang={lang} user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident lang={lang} onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {toast && <div className="toast">{toast}</div>}
@@ -353,6 +353,7 @@ export default function App() {
 
 function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; onLogout: () => void }) {
   const [chatOpen, setChatOpen] = useState(false);
+  const [mutNotice, setMutNotice] = useState(false);
   const [messages, setMessages] = useState<{ id: string; subject: string; from: string; snippet: string; bucket: string; reason: string }[]>([]);
   const [status, setStatus] = useState('Cargando correo…');
   async function load() {
@@ -375,8 +376,9 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         <p className="kicker">Tuki · Correo personal</p>
         <h1>Hola, {user.name}.</h1>
         <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
-        <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={onLogout}>Desconectar</button></div>
+        <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={() => setMutNotice(true)}>Hablar con tu Mut</button><button onClick={onLogout}>Desconectar</button></div>
         {status && <p className="fine">{status}</p>}
+        {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
         <div className="mail-groups">
           {[
             { key: 'action', label: 'Requiere respuesta', hint: 'Pregunta, decisión o confirmación' },
@@ -395,7 +397,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         </div>
       </main>
       <button className="tuki-trigger personal-tuki" onClick={() => setChatOpen(true)}><img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Hablar contigo</small></span></button>
-      {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail onClose={() => setChatOpen(false)} />}
+      {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail dock onClose={() => setChatOpen(false)} />}
     </div>
   );
 }
@@ -678,7 +680,7 @@ function SkillsPanel({ activeId, onPick, onClose }: { activeId?: string | null; 
   );
 }
 
-function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean }) {
+function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false, dock = false }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean; dock?: boolean }) {
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; email?: { id: string; subject: string; from: string; body: string } }[]>([
     { role: 'assistant', content: lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.` },
   ]);
@@ -710,7 +712,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
   }
   return (
     <div className="tuki-overlay" onClick={onClose}>
-      <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
+      <aside className={`tuki-panel ${dock ? 'dock' : ''}`} onClick={event => event.stopPropagation()}>
         <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}

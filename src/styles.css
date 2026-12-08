@@ -164,3 +164,9 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .mcp-confirm{display:flex;gap:7px;align-items:center;flex-wrap:wrap;border:1px solid var(--celeste);background:color-mix(in srgb,var(--celeste) 5%,var(--paper));padding:7px;margin-top:7px}.mcp-confirm b{font:8px var(--mono);text-transform:uppercase;color:var(--celeste)}.mcp-confirm span{font:8px var(--mono);color:var(--graphite);flex:1}.mcp-confirm button{border:1px solid var(--line);background:var(--paper2);border-radius:99px;padding:3px 7px;font:8px var(--mono)}
 
 .mcp-remember{display:flex;align-items:center;gap:4px;font:8px var(--mono);color:var(--graphite)}.mcp-remember input{width:auto}
+
+
+.personal-main{transform:translateY(-3cm)}
+.tuki-panel.dock{top:auto;bottom:0;right:auto;left:50%;transform:translateX(-50%);width:min(920px,96vw);max-height:62vh;border-radius:14px 14px 0 0;border-bottom:0}
+.mut-notice{font-size:9px;color:var(--graphite);border-left:2px solid var(--celeste);padding:6px 8px;background:color-mix(in srgb,var(--celeste) 5%,transparent);margin:8px 0}
+@media(max-width:700px){.personal-main{transform:none}.tuki-panel.dock{width:100vw;border-radius:0}}
