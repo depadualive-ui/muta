@@ -395,7 +395,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         </div>
       </main>
       <button className="tuki-trigger personal-tuki" onClick={() => setChatOpen(true)}><img src="/tuki.png" alt="Tuki" /><span><b>Tuki</b><small>Hablar contigo</small></span></button>
-      {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} onClose={() => setChatOpen(false)} />}
+      {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail onClose={() => setChatOpen(false)} />}
     </div>
   );
 }
@@ -547,7 +547,7 @@ function TukiIntro({ lang, user, onClose }: { lang: Lang; user: Employee; onClos
   );
 }
 
-function TukiOverlay({ lang, user, briefing, onSleep, onClose }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void }) {
+function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean }) {
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([
     { role: 'assistant', content: lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.` },
   ]);
@@ -563,7 +563,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose }: { lang: Lang; u
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name }) });
+      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
       setMessages([...next, { role: 'assistant', content: data.reply }]);

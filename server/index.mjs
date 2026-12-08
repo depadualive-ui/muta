@@ -115,7 +115,7 @@ function classifyMail(subject, snippet, from) {
   return { bucket: 'info', reason: 'Información sin acción inmediata.' };
 }
 
-async function tukiChat(messages, userName = '') {
+async function tukiChat(messages, userName = '', mailContext = '') {
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -124,7 +124,7 @@ async function tukiChat(messages, userName = '') {
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `Eres Tuki, el asistente personal de Muta. El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.` },
+        { role: 'system', content: `Eres Tuki, el asistente personal de Muta. El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}` },
         ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
@@ -283,7 +283,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/tuki/chat' && req.method === 'POST') {
       const input = await body(req);
       if (!Array.isArray(input.messages) || !input.messages.length) return json(res, 400, { error: 'Faltan mensajes.' });
-      try { return json(res, 200, { reply: await tukiChat(input.messages, input.userName) }); }
+      try {
+        const session = currentSession(req);
+        let mailContext = '';
+        if (session && input.useGmail) {
+          try {
+            const mail = await gmailMessages(session);
+            mailContext = mail.slice(0, 6).map(item => `- De: ${item.from} | Asunto: ${item.subject} | ${item.snippet}`).join('\n');
+          } catch { /* Gmail opcional */ }
+        }
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext), gmailContext: Boolean(mailContext) });
+      }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
