@@ -585,6 +585,29 @@ function EmailWorkspace({ lang, email, name, onClose }: { lang: Lang; email: Mai
   );
 }
 
+type SkillMeta = { id: string; name: string; description: string; source: string };
+
+function SkillsPanel({ activeId, onPick, onClose }: { activeId?: string | null; onPick: (skill: SkillMeta) => void; onClose: () => void }) {
+  const [skills, setSkills] = useState<SkillMeta[]>([]);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    fetch('/api/skills').then(response => response.ok ? response.json() : Promise.reject()).then(data => setSkills(data.skills || [])).catch(() => setError('No se pudieron cargar las skills.'));
+  }, []);
+  return (
+    <div className="modal-scrim skills-scrim" onClick={onClose}>
+      <section className="skills-panel" onClick={event => event.stopPropagation()}>
+        <header><div><p className="kicker">MUTA_HOME</p><h2>Skills</h2></div><button onClick={onClose}>Cerrar</button></header>
+        <p className="fine">Una skill son instrucciones que Tuki puede seguir en esta conversación.</p>
+        {error && <p className="login-error">{error}</p>}
+        <div className="skills-list">
+          {skills.map(skill => <article className={`skill-row ${activeId === skill.id ? 'active' : ''}`} key={skill.id}><div><b>{skill.name}</b><span>{skill.source} · {skill.id}</span><p>{skill.description}</p></div><button onClick={() => onPick(skill)}>{activeId === skill.id ? 'Activa' : 'Usar'}</button></article>)}
+          {!skills.length && !error && <p className="fine">No hay skills en MUTA_HOME.</p>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean }) {
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; email?: { id: string; subject: string; from: string; body: string } }[]>([
     { role: 'assistant', content: lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.` },
@@ -593,6 +616,8 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [openEmail, setOpenEmail] = useState<MailView | null>(null);
+  const [skillsOpen, setSkillsOpen] = useState(false);
+  const [skill, setSkill] = useState<SkillMeta | null>(null);
   async function send() {
     const text = input.trim();
     if (!text || busy) return;
@@ -602,7 +627,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail }) });
+      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail, skillId: skill?.id || null }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
       setMessages([...next, { role: 'assistant', content: data.reply, email: data.email }]);
@@ -615,7 +640,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
   return (
     <div className="tuki-overlay" onClick={onClose}>
       <aside className="tuki-panel" onClick={event => event.stopPropagation()}>
-        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
+        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>Tuki</b><span>{lang === 'en' ? 'Personal assistant' : 'Asistente personal'} · {user.name}</span></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="chat-thread">
@@ -626,9 +651,11 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
           <div className="private"><b>Tuki no accede a la infraestructura.</b><br />Mut le pasa solo los resúmenes que tú autorizas. Nada de ERP, procedimientos completos ni datos de otros.</div>
         </div>
         {onSleep && <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>}
+        {skill && <div className="skill-active"><span>Skill: {skill.name}</span><button onClick={() => setSkill(null)}>Quitar</button></div>}
         <div className="composer"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Ask Tuki for something…' : 'Pídele algo a Tuki…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
       </aside>
       {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}
+      {skillsOpen && <SkillsPanel activeId={skill?.id} onPick={picked => { setSkill(picked); setSkillsOpen(false); }} onClose={() => setSkillsOpen(false)} />}
     </div>
   );
 }
