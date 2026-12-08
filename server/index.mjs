@@ -14,6 +14,9 @@ const MODEL = process.env.LOCAL_MODEL || 'qwen3.5:9b-unsloth-q4_k_m';
 const DATA_DIR = process.env.MUTA_DATA || path.join(os.homedir(), '.muta-v2');
 const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
 const BRIEFINGS_FILE = path.join(DATA_DIR, 'briefings.json');
+const MUTA_HOME = process.env.MUTA_HOME || path.join(os.homedir(), '.muta');
+const HOME_SKILLS = path.join(MUTA_HOME, 'skills');
+const PROJECT_SKILLS = path.join(ROOT, '.agents', 'skills');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -158,6 +161,54 @@ async function gmailMessage(session, id) {
   const item = await response.json();
   const headers = Object.fromEntries((item.payload?.headers || []).map(h => [h.name.toLowerCase(), h.value]));
   return { id, subject: headers.subject || 'Sin asunto', from: headers.from || '', date: headers.date || '', body: plainEmail(item.payload).slice(0, 6000) };
+}
+
+function ensureMutaHome() {
+  fs.mkdirSync(MUTA_HOME, { recursive: true });
+  fs.mkdirSync(HOME_SKILLS, { recursive: true });
+  fs.mkdirSync(path.join(MUTA_HOME, 'plugins'), { recursive: true });
+  fs.mkdirSync(path.join(MUTA_HOME, 'sessions'), { recursive: true });
+  fs.mkdirSync(path.join(MUTA_HOME, 'logs'), { recursive: true });
+  const config = path.join(MUTA_HOME, 'config.toml');
+  if (!fs.existsSync(config)) {
+    fs.writeFileSync(config, `[muta]\nname = "Muta"\nversion = "0.1"\n\n[models]\ntext = "qwen3.5:9b-unsloth-q4_k_m"\nvision = "qwen2.5vl:7b"\n\n[skills]\ndirectories = ["${HOME_SKILLS.replace(/\\/g, '/')}", "${PROJECT_SKILLS.replace(/\\/g, '/')}"]\n`);
+  }
+}
+
+function parseFrontmatter(text) {
+  if (!text.startsWith('---')) return { data: {}, body: text };
+  const end = text.indexOf('\n---', 3);
+  if (end === -1) return { data: {}, body: text };
+  const raw = text.slice(3, end).trim();
+  const data = {};
+  let key = null;
+  for (const line of raw.split(/\r?\n/)) {
+    const match = line.match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+    if (match) {
+      key = match[1];
+      data[key] = match[2] === '|' ? '' : match[2].replace(/^["']|["']$/g, '');
+    } else if (key && /^\s+/.test(line)) {
+      data[key] = `${data[key] || ''}${data[key] ? ' ' : ''}${line.trim()}`;
+    }
+  }
+  return { data, body: text.slice(end + 4).trim() };
+}
+
+function discoverSkills() {
+  ensureMutaHome();
+  const found = new Map();
+  for (const [source, directory] of [['project', PROJECT_SKILLS], ['home', HOME_SKILLS]]) {
+    if (!fs.existsSync(directory)) continue;
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = path.join(directory, entry.name, 'SKILL.md');
+      if (!fs.existsSync(file)) continue;
+      const parsed = parseFrontmatter(fs.readFileSync(file, 'utf8'));
+      const skill = { id: entry.name, name: parsed.data.name || entry.name, description: parsed.data.description || '', source, path: file, body: parsed.body };
+      if (!found.has(skill.id) || source === 'home') found.set(skill.id, skill);
+    }
+  }
+  return [...found.values()];
 }
 
 async function body(req) {
@@ -341,6 +392,21 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext), gmailContext: Boolean(mailContext) });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
+    }
+    if (url.pathname === '/api/home') {
+      ensureMutaHome();
+      return json(res, 200, { home: MUTA_HOME, skills: discoverSkills().length, config: path.join(MUTA_HOME, 'config.toml') });
+    }
+    if (url.pathname === '/api/skills') {
+      return json(res, 200, { home: MUTA_HOME, skills: discoverSkills().map(({ body, ...skill }) => skill) });
+    }
+    if (url.pathname === '/api/skills/reload' && req.method === 'POST') {
+      return json(res, 200, { skills: discoverSkills().length });
+    }
+    if (url.pathname.startsWith('/api/skills/')) {
+      const id = decodeURIComponent(url.pathname.slice('/api/skills/'.length));
+      const skill = discoverSkills().find(item => item.id === id);
+      return skill ? json(res, 200, skill) : json(res, 404, { error: 'Skill no encontrada.' });
     }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
 
