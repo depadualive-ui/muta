@@ -115,7 +115,8 @@ Descubierta:
 
 ## Límites
 
-- No hay UI de skills todavía.
+- La UI de skills ya está en Tuki: botón **Skills**.
+- Puedes activar una skill para la conversación.
 - No hay ejecución automática de skills.
 - No hay permisos por skill.
 - No hay marketplace.
