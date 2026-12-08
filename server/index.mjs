@@ -246,12 +246,41 @@ function mcpServerConfig(pluginId, serverId) {
   return { plugin, server };
 }
 
-async function mcpListTools(pluginId, serverId) {
-  const { plugin, server } = mcpServerConfig(pluginId, serverId);
+function killMcpTree(child) {
+  if (!child?.pid) return;
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).unref();
+  } else {
+    child.kill('SIGKILL');
+  }
+}
+
+function spawnMcp(plugin, server) {
   const cwd = path.resolve(plugin.dir, server.cwd || '.');
   if (!cwd.startsWith(path.resolve(plugin.dir))) throw new Error('MCP cwd fuera del plugin.');
   const command = server.command === 'node' ? process.execPath : server.command;
-  const child = spawn(command, server.args || [], { cwd, env: { ...process.env, ...(server.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const base = path.basename(command).toLowerCase().replace(/\.exe$/, '');
+  const allowed = new Set((process.env.MCP_ALLOWED_COMMANDS || 'node,python,python3,npx,uvx').split(',').map(item => item.trim().toLowerCase()));
+  if (!allowed.has(base)) throw new Error(`Comando MCP no permitido: ${base}`);
+  const memoryMb = Math.max(64, Number(server.memoryMb) || 256);
+  const env = {
+    PATH: process.env.PATH,
+    SystemRoot: process.env.SystemRoot,
+    TEMP: process.env.TEMP,
+    TMP: process.env.TMP,
+    USERPROFILE: process.env.USERPROFILE,
+    LOCALAPPDATA: process.env.LOCALAPPDATA,
+    APPDATA: process.env.APPDATA,
+    ...(base === 'node' ? { NODE_OPTIONS: `--max-old-space-size=${memoryMb}` } : {}),
+    ...(server.env || {}),
+  };
+  const child = spawn(command, server.args || [], { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: false });
+  return { child, memoryMb, cwd };
+}
+
+async function mcpListTools(pluginId, serverId) {
+  const { plugin, server } = mcpServerConfig(pluginId, serverId);
+  const { child } = spawnMcp(plugin, server);
   let buffer = '';
   let nextId = 1;
   const pending = new Map();
@@ -285,16 +314,13 @@ async function mcpListTools(pluginId, serverId) {
     const tools = await toolsPromise;
     return (tools.result?.tools || []).map(tool => ({ name: tool.name, description: tool.description || '', inputSchema: tool.inputSchema || {} }));
   } finally {
-    child.kill();
+    killMcpTree(child);
   }
 }
 
 async function mcpCallTool(pluginId, serverId, toolName, args = {}) {
   const { plugin, server } = mcpServerConfig(pluginId, serverId);
-  const cwd = path.resolve(plugin.dir, server.cwd || '.');
-  if (!cwd.startsWith(path.resolve(plugin.dir))) throw new Error('MCP cwd fuera del plugin.');
-  const command = server.command === 'node' ? process.execPath : server.command;
-  const child = spawn(command, server.args || [], { cwd, env: { ...process.env, ...(server.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+  const { child } = spawnMcp(plugin, server);
   let buffer = '';
   let nextId = 1;
   const pending = new Map();

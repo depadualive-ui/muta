@@ -178,13 +178,14 @@ No es un sandbox de sistema operativo. Ahora mismo:
 
 - no se usa shell;
 - `cwd` debe quedar dentro del plugin;
+- allowlist de comandos: `node`, `python`, `python3`, `npx`, `uvx`;
+- entorno mínimo;
+- `memoryMb` para MCP Node (`NODE_OPTIONS`);
 - timeout de 12 s;
-- el proceso se mata al terminar;
-- el entorno hereda variables del sidecar.
+- muerte del árbol de procesos con `taskkill /T /F`.
 
 Falta:
 
 - Job Object de Windows;
-- límite de memoria;
 - usuario de Windows de baja integridad;
-- allowlist de comandos.
+- límite de memoria para comandos que no sean Node.
