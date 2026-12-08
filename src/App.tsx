@@ -547,6 +547,44 @@ function TukiIntro({ lang, user, onClose }: { lang: Lang; user: Employee; onClos
   );
 }
 
+type MailView = { id: string; subject: string; from: string; body: string };
+
+function EmailWorkspace({ lang, email, name, onClose }: { lang: Lang; email: MailView; name: string; onClose: () => void }) {
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  async function askTuki() {
+    setBusy(true);
+    setStatus('');
+    try {
+      const response = await fetch('/api/tuki/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userName: name, messages: [{ role: 'user', content: `Ayúdame a responder este correo. Devuelve solo el texto del borrador, sin explicaciones.\n\nDe: ${email.from}\nAsunto: ${email.subject}\n\n${email.body.slice(0, 3000)}` }] }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
+      setDraft(data.reply);
+      setStatus('Borrador preparado por Tuki. Revísalo antes de aprobar.');
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Tuki no disponible.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="modal-scrim email-scrim" onClick={onClose}>
+      <section className="email-workspace" onClick={event => event.stopPropagation()}>
+        <header><div><p className="kicker">Tuki · correo</p><h2>{email.subject}</h2><span>{email.from}</span></div><button onClick={onClose}>Cerrar</button></header>
+        <div className="email-grid">
+          <article className="email-original"><b>Correo recibido</b><p>{email.body}</p></article>
+          <article className="email-editor"><b>{lang === 'en' ? 'Your reply' : 'Tu respuesta'}</b><textarea value={draft} onChange={event => setDraft(event.target.value)} rows={9} placeholder="Escribe o pide ayuda a Tuki…" /><div className="email-actions"><button onClick={askTuki} disabled={busy}>{busy ? 'Tuki escribiendo…' : 'Pedir ayuda a Tuki'}</button><button className="primary" onClick={() => setStatus('Borrador aprobado. No se ha enviado: falta permiso de envío.')} disabled={!draft.trim()}>Aprobar borrador</button></div>{status && <p className="email-status">{status}</p>}</article>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean }) {
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; email?: { id: string; subject: string; from: string; body: string } }[]>([
     { role: 'assistant', content: lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.` },
@@ -554,6 +592,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [openEmail, setOpenEmail] = useState<MailView | null>(null);
   async function send() {
     const text = input.trim();
     if (!text || busy) return;
@@ -580,7 +619,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="chat-thread">
-            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p>{message.email && <div className="email-card"><b>{message.email.subject}</b><span>{message.email.from}</span><pre>{message.email.body}</pre><a href={`https://mail.google.com/mail/u/0/#inbox/${message.email.id}`} target="_blank" rel="noreferrer">Abrir en Gmail</a></div>}</div>)}
+            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p>{message.email && <div className="email-card"><b>{message.email.subject}</b><span>{message.email.from}</span><pre>{message.email.body}</pre><div className="email-buttons"><button onClick={() => setOpenEmail(message.email!)}>Abrir y responder</button><a href={`https://mail.google.com/mail/u/0/#inbox/${message.email.id}`} target="_blank" rel="noreferrer">Gmail</a></div></div>}</div>)}
             {busy && <div className="chat-msg assistant"><b>Tuki</b><p className="chat-typing">…</p></div>}
           </div>
           {error && <p className="login-error">{error}</p>}
@@ -589,6 +628,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false 
         {onSleep && <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>}
         <div className="composer"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Ask Tuki for something…' : 'Pídele algo a Tuki…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
       </aside>
+      {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}
     </div>
   );
 }
