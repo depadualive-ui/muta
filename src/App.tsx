@@ -32,7 +32,7 @@ const DEPTS: Dept[] = [
   { id: 'log', name: 'Logística', blurb: 'Reparto, stock, transportistas', approver: 'Diego Salas' },
 ];
 
-type Employee = { id: 'nuria' | 'antonio' | 'miguel'; name: string; deptId: DeptId; role: string; email: string; password: string };
+type Employee = { id: 'nuria' | 'antonio' | 'miguel' | 'antonio.padua'; name: string; deptId: DeptId; role: string; email: string; password: string };
 type DeskConfig = { department: DeptId; role: string; start: string; end: string; modules: string[] };
 type GoogleUser = { id: string; name: string; email: string; picture?: string; personal: true };
 type RemoteClassification = { department: DeptId | null; procedure: string; confidence: number; reason: string; steps: string[]; model?: string };
@@ -41,6 +41,7 @@ const USERS: Employee[] = [
   { id: 'nuria', name: 'Nuria', deptId: 'rrhh', role: 'Administrativa', email: 'nuria@aurora.es', password: 'muta' },
   { id: 'antonio', name: 'Antonio', deptId: 'it', role: 'Técnico de sistemas', email: 'antonio@aurora.es', password: 'muta' },
   { id: 'miguel', name: 'Miguel', deptId: 'log', role: 'Coordinador de reparto', email: 'miguel@aurora.es', password: 'muta' },
+  { id: 'antonio.padua', name: 'Antonio de Padua', deptId: 'it', role: 'Técnico de sistemas', email: 'antonio.padua@aurora.es', password: 'muta' },
 ];
 
 const SEED: Incident[] = [
