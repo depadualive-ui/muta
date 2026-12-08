@@ -20,6 +20,7 @@ const HOME_SKILLS = path.join(MUTA_HOME, 'skills');
 const PROJECT_SKILLS = path.join(ROOT, '.agents', 'skills');
 const HOME_PLUGINS = path.join(MUTA_HOME, 'plugins');
 const PROJECT_PLUGINS = path.join(ROOT, 'plugins');
+const mcpApprovals = new Map();
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -230,7 +231,7 @@ function discoverPlugins() {
       if (!manifest?.name) continue;
       const mcpFile = readJson(path.join(dir, '.mcp.json'));
       const mcpServers = { ...(manifest.mcpServers || {}), ...(mcpFile?.mcpServers || {}) };
-      const plugin = { id: manifest.name, name: manifest.name, version: manifest.version || '', description: manifest.description || '', source, dir, mcpServers, skills: manifest.skills || '' };
+      const plugin = { id: manifest.name, name: manifest.name, version: manifest.version || '', description: manifest.description || '', source, dir, mcpServers, skills: manifest.skills || '', permissions: manifest.permissions || {} };
       if (!found.has(plugin.id) || source === 'home') found.set(plugin.id, plugin);
     }
   }
@@ -510,14 +511,30 @@ const server = http.createServer(async (req, res) => {
       ensureMutaHome();
       return json(res, 200, { home: MUTA_HOME, skills: discoverSkills().length, config: path.join(MUTA_HOME, 'config.toml') });
     }
-    if (url.pathname === '/api/mcp/call' && req.method === 'POST') {
-      const input = await body(req);
-      if (!input.plugin || !input.server || !input.tool) return json(res, 400, { error: 'Faltan plugin, server o tool.' });
-      try { return json(res, 200, { result: await mcpCallTool(input.plugin, input.server, input.tool, input.args || {}) }); }
-      catch (error) { return json(res, 502, { error: error.message }); }
-    }
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
+    }
+    if (url.pathname === '/api/mcp/approve' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.plugin || !input.server || !input.tool) return json(res, 400, { error: 'Faltan plugin, server o tool.' });
+      const plugin = discoverPlugins().find(item => item.id === input.plugin);
+      if (!plugin) return json(res, 404, { error: 'Plugin no encontrado.' });
+      if (!plugin.mcpServers[input.server]) return json(res, 404, { error: 'Servidor MCP no encontrado.' });
+      const policy = plugin.permissions?.tools?.[input.tool] || 'prompt';
+      if (policy === 'deny') return json(res, 403, { error: 'Herramienta bloqueada por permisos.' });
+      const approvalId = b64url(crypto.randomBytes(24));
+      mcpApprovals.set(approvalId, { plugin: input.plugin, server: input.server, tool: input.tool, args: input.args || {}, expiresAt: Date.now() + 120000 });
+      return json(res, 200, { approvalId, plugin: input.plugin, server: input.server, tool: input.tool, args: input.args || {}, expiresIn: 120 });
+    }
+    if (url.pathname === '/api/mcp/call' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.approvalId) return json(res, 403, { error: 'Falta aprobación explícita.' });
+      const approval = mcpApprovals.get(input.approvalId);
+      mcpApprovals.delete(input.approvalId);
+      if (!approval || approval.expiresAt < Date.now()) return json(res, 403, { error: 'Aprobación caducada o ya usada.' });
+      if (approval.plugin !== input.plugin || approval.server !== input.server || approval.tool !== input.tool) return json(res, 403, { error: 'La aprobación no coincide con la herramienta.' });
+      try { return json(res, 200, { result: await mcpCallTool(approval.plugin, approval.server, approval.tool, approval.args) }); }
+      catch (error) { return json(res, 502, { error: error.message }); }
     }
     if (url.pathname === '/api/mcp/tools') {
       const plugin = url.searchParams.get('plugin');

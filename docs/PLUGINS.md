@@ -49,8 +49,43 @@ También se admite `.mcp.json`:
 ```http
 GET  /api/plugins
 GET  /api/mcp/tools?plugin=muta-echo&server=echo
+POST /api/mcp/approve
 POST /api/mcp/call
 ```
+
+### Aprobación
+
+```http
+POST /api/mcp/approve
+```
+
+```json
+{
+  "plugin": "muta-echo",
+  "server": "echo",
+  "tool": "echo",
+  "args": { "text": "Hola" }
+}
+```
+
+Devuelve un `approvalId` válido **2 minutos y un solo uso**.
+
+Después:
+
+```http
+POST /api/mcp/call
+```
+
+```json
+{
+  "plugin": "muta-echo",
+  "server": "echo",
+  "tool": "echo",
+  "approvalId": "..."
+}
+```
+
+Reutilizar el token devuelve 403.
 
 Llamada:
 
@@ -66,11 +101,12 @@ Llamada:
 ## Seguridad
 
 - Descubrir y listar no ejecuta herramientas.
-- `tools/call` solo se ejecuta desde una acción explícita.
+- `tools/call` exige aprobación explícita de un solo uso.
 - El proceso se lanza con `cwd` del plugin.
 - Timeout de 12 s.
 - El proceso se mata al terminar.
-- No hay aprobación por herramienta todavía.
+- Hay aprobación de un solo uso por llamada.
+- El permiso `deny` bloquea la herramienta.
 
 ## Plugin de ejemplo
 
@@ -84,7 +120,7 @@ Llamada:
 
 - Sin marketplace.
 - Sin firmas.
-- Sin permisos por herramienta.
+- Permisos básicos en `plugin.json` (`allow`, `prompt`, `deny`).
 - Sin UI para instalar plugins.
 - Sin aislamiento de proceso más allá del sandbox del sidecar.
 
