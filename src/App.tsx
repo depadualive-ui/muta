@@ -396,7 +396,8 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     const data = await response.json();
     if (!response.ok) return;
     if (kind === 'calendar') {
-      const lines = (data.events || []).map((event: { summary: string; start: string; location?: string }) => `${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}${event.location ? ` · ${event.location}` : ''}`);
+      const lines = (data.events || []).map((event: { summary: string; start: string; location?: string; conflict?: boolean }) => `${event.conflict ? '⚠ Conflicto · ' : ''}${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}${event.location ? ` · ${event.location}` : ''}`);
+      if (data.conflicts?.length) lines.push(`${data.conflicts.length} solapamientos detectados.`);
       setReview({ title: 'Agenda de hoy y mañana', lines: lines.length ? lines : ['No hay eventos en Google Calendar.'] });
       return;
     }

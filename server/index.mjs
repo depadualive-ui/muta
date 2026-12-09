@@ -494,6 +494,23 @@ async function calendarEvents(session) {
   return (data.items || []).map(item => ({ id: item.id, summary: item.summary || 'Evento', start: item.start?.dateTime || item.start?.date || '', end: item.end?.dateTime || item.end?.date || '', location: item.location || '', attendees: (item.attendees || []).map(person => person.email).filter(Boolean).slice(0, 5) }));
 }
 
+function markConflicts(events) {
+  const timed = events.filter(event => event.start && event.end && event.start.includes('T') && event.end.includes('T'));
+  const conflicts = [];
+  for (let i = 0; i < timed.length; i++) {
+    for (let j = i + 1; j < timed.length; j++) {
+      const a = timed[i];
+      const b = timed[j];
+      if (new Date(a.start) < new Date(b.end) && new Date(a.end) > new Date(b.start)) {
+        a.conflict = true;
+        b.conflict = true;
+        conflicts.push({ a: a.summary, b: b.summary, start: a.start });
+      }
+    }
+  }
+  return conflicts;
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -688,7 +705,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/tuki/calendar') {
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'No session' });
-      try { return json(res, 200, { events: await calendarEvents(session) }); }
+      try { const events = await calendarEvents(session); const conflicts = markConflicts(events); return json(res, 200, { events, conflicts }); }
       catch (error) { return json(res, 502, { error: `Calendar no disponible: ${error.message}` }); }
     }
     if (url.pathname === '/api/tuki/meeting-prep') {
@@ -699,7 +716,9 @@ const server = http.createServer(async (req, res) => {
         const lines = meetingLines(mail);
         try {
           const events = await calendarEvents(session);
+          const conflicts = markConflicts(events);
           for (const event of events.slice(0, 4)) lines.push(`Agenda: ${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}`);
+          for (const conflict of conflicts.slice(0, 2)) lines.push(`Conflicto: ${conflict.a} y ${conflict.b}`);
         } catch { /* Calendar opcional */ }
         return json(res, 200, { lines });
       } catch (error) { return json(res, 502, { error: error.message }); }
@@ -793,6 +812,11 @@ const server = http.createServer(async (req, res) => {
         const pendingCommitments = (memory.commitments || []).filter(item => item.status === 'pending');
         if (pendingCommitments.length) lines.push(`${pendingCommitments.length} compromisos pendientes en tu lista.`);
         lines.push(...meetingLines(mail).slice(0, 2));
+        try {
+          const events = await calendarEvents(session);
+          const conflicts = markConflicts(events);
+          if (conflicts.length) lines.push(`${conflicts.length} conflictos de agenda hoy.`);
+        } catch { /* Calendar opcional */ }
         memory.briefing = { date: new Date().toISOString().slice(0, 10), lines };
         writeMemory(user, memory);
         return json(res, 200, { lines, date: memory.briefing.date });
