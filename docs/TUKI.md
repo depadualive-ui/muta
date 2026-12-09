@@ -216,3 +216,10 @@ GET /api/tuki/calendar
 ### Límite
 
 Hay que volver a autorizar Google para conceder el permiso de calendario.
+
+
+## Implementado: aviso anticipado de conflictos
+
+- Comprueba el calendario cada 60 segundos.
+- Si un evento en conflicto empieza en los próximos 30 minutos, muestra un aviso.
+- El aviso permite abrir la agenda o cerrarlo.
