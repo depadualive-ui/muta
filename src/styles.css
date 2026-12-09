@@ -187,3 +187,8 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 
 .dsh-composer{border-top:1px solid var(--line);background:var(--paper2);padding:7px 10px}.dsh-tools{display:flex;align-items:center;gap:5px}.dsh-tools button{width:24px;height:24px;border:1px solid var(--line);background:var(--paper);border-radius:50%;color:var(--graphite);font-size:12px;line-height:1}.dsh-tools button.recording{background:#b42318;border-color:#b42318;color:#fff}.dsh-model{margin-left:auto;font:8px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--graphite)}.dsh-inputrow{display:flex;align-items:center;gap:6px;margin-top:5px}.dsh-inputrow input{flex:1;border:0;background:transparent;color:var(--ink);font:11px inherit;outline:none}.dsh-inputrow button{width:28px;height:28px;border:0;border-radius:50%;background:var(--celeste);color:#fff;font-size:14px}.attachment-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px}.attachment-row span{font:8px var(--mono);border:1px solid var(--line);border-radius:99px;padding:2px 6px;color:var(--graphite)}.attachment-row button{border:0;background:transparent;color:var(--celeste);padding:0 0 0 4px}
+
+
+.tuki-overlay.inline{position:static;inset:auto;background:none;backdrop-filter:none;padding:0;display:block;z-index:auto}
+.tuki-panel.inline{position:static;width:100%;max-height:none;box-shadow:none;border:1px solid var(--line);border-radius:10px;margin:18px 0;transform:none}
+.inline-chat{width:100%;margin-top:10px}
