@@ -126,7 +126,9 @@ function classifyMail(subject, snippet, from) {
 
 function createReminder(text, now = new Date()) {
   if (!/(recordatorio|recu[eé]rdame|recordar)/i.test(text)) return null;
-  const time = text.match(/(\d{1,2}):(\d{2})/);
+  const marker = text.search(/recordatorio|recu[eé]rdame|recordar/i);
+  const reminderText = marker >= 0 ? text.slice(marker) : text;
+  const time = reminderText.match(/(\d{1,2}):(\d{2})/) || text.match(/(\d{1,2}):(\d{2})/);
   if (!time) return null;
   const due = new Date(now);
   if (/mañana/i.test(text)) due.setDate(due.getDate() + 1);
@@ -706,6 +708,10 @@ const server = http.createServer(async (req, res) => {
           }
         }
         const last = String(input.messages?.at?.(-1)?.content || '').toLowerCase();
+        if (session && input.useCalendar && /(calendario|agenda)/i.test(last)) {
+          if (calendar) return json(res, 200, { reply: `Agenda:\n${calendar}`, calendarContext: true });
+          return json(res, 200, { reply: 'No puedo acceder al calendario. Vuelve a autorizar Google con el permiso de calendario.' });
+        }
         const wantsScreen = /(pantalla|muestra|muéstrame|enséñame|abre|ver).*(correo|email|mensaje)|correo.*(pantalla|ver)/i.test(last);
         if (session && input.useGmail && wantsScreen) {
           const matched = mail.find(item => last.includes(item.subject.toLowerCase().slice(0, 24)) || item.from.toLowerCase().split('<')[0].trim().split(' ')[0].split('@')[0].split('.').some(part => part.length > 3 && last.includes(part)));
