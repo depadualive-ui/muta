@@ -200,3 +200,6 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .tuki-panel.inline .tuki-body{background:var(--paper2);border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px;min-height:240px;max-height:360px;overflow:auto}
 .tuki-panel.inline .tuki-actions{border:0;border-top:1px solid var(--line);background:var(--paper2);padding:5px 14px}
 .tuki-panel.inline .dsh-composer{border:1px solid var(--line);border-radius:10px;margin-top:10px;background:var(--paper2)}
+
+
+.personal-briefing{border:1px solid color-mix(in srgb,var(--glaciar) 40%,var(--line));background:color-mix(in srgb,var(--glaciar) 8%,var(--paper2));padding:9px 10px;margin-top:14px;max-width:820px}.personal-briefing>b{display:block;font:8px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--celeste);margin-bottom:4px}.personal-briefing span{display:block;font-size:9.5px;line-height:1.5;color:var(--graphite);margin-top:2px}

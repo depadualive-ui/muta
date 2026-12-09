@@ -358,8 +358,9 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   const [chatOpen, setChatOpen] = useState(false);
   const [mutNotice, setMutNotice] = useState(false);
   const [chatAgent, setChatAgent] = useState<ChatAgent>('tuki');
+  const [briefing, setBriefing] = useState<string[]>([]);
   useEffect(() => { if (chatOpen) setTimeout(() => document.querySelector('.inline-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }, [chatOpen]);
-  useEffect(() => { if (chatOpen) setTimeout(() => document.querySelector('.inline-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }, [chatOpen]);
+  useEffect(() => { fetch('/api/tuki/briefing').then(response => response.ok ? response.json() : null).then(data => { if (data?.lines) setBriefing(data.lines); }).catch(() => {}); }, []);
   const [messages, setMessages] = useState<{ id: string; subject: string; from: string; snippet: string; bucket: string; reason: string }[]>([]);
   const [status, setStatus] = useState('Cargando correo…');
   async function load() {
@@ -385,6 +386,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={() => setMutNotice(true)}>Hablar con tu Mut</button><button onClick={onLogout}>Desconectar</button></div>
         {status && <p className="fine">{status}</p>}
         {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
+        {briefing.length > 0 && <div className="personal-briefing"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
         <div className="mail-groups">
           {[
             { key: 'action', label: 'Requiere respuesta', hint: 'Pregunta, decisión o confirmación' },
@@ -711,12 +713,25 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [memoryReady, setMemoryReady] = useState(false);
   const [attachments, setAttachments] = useState<{ name: string; type: string; text: string }[]>([]);
   const [recording, setRecording] = useState(false);
   const [dictating, setDictating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const mediaRef = useRef<MediaRecorder | null>(null);
   const recognitionRef = useRef<any>(null);
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/memory?user=${encodeURIComponent(user.id)}`).then(response => response.ok ? response.json() : null).then(data => {
+      if (active && data?.messages?.length) setMessages(data.messages);
+      if (active) setMemoryReady(true);
+    }).catch(() => setMemoryReady(true));
+    return () => { active = false; };
+  }, [user.id]);
+  useEffect(() => {
+    if (!memoryReady) return;
+    void fetch('/api/memory', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id, messages }) }).catch(() => {});
+  }, [messages, memoryReady, user.id]);
   const [openEmail, setOpenEmail] = useState<MailView | null>(null);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);

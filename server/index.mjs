@@ -22,6 +22,7 @@ const HOME_PLUGINS = path.join(MUTA_HOME, 'plugins');
 const PROJECT_PLUGINS = path.join(ROOT, 'plugins');
 const mcpApprovals = new Map();
 const PERMISSIONS_FILE = path.join(MUTA_HOME, 'permissions.json');
+const MEMORY_DIR = path.join(MUTA_HOME, 'memory');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -367,6 +368,31 @@ function mcpPolicy(userId, plugin, server, tool) {
   return permissions?.[userId]?.[plugin]?.[server]?.[tool] || 'prompt';
 }
 
+function memoryFile(userId) {
+  const safe = String(userId || 'local').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return path.join(MEMORY_DIR, `${safe}.json`);
+}
+
+function readMemory(userId) {
+  try { return JSON.parse(fs.readFileSync(memoryFile(userId), 'utf8')); } catch { return { user: userId, messages: [], briefing: null }; }
+}
+
+function writeMemory(userId, memory) {
+  fs.mkdirSync(MEMORY_DIR, { recursive: true });
+  fs.writeFileSync(memoryFile(userId), JSON.stringify({ ...memory, user: userId, updatedAt: new Date().toISOString() }, null, 2));
+}
+
+function briefingFor(mail) {
+  const buckets = { action: [], waiting: [], info: [], noise: [] };
+  for (const item of mail) (buckets[item.bucket] || buckets.info).push(item);
+  const lines = [];
+  if (!mail.length) return ['No tienes correos sin leer ahora mismo.'];
+  lines.push(`${buckets.action.length} requieren respuesta, ${buckets.waiting.length} esperando y ${buckets.info.length} solo informan.`);
+  for (const item of buckets.action.slice(0, 3)) lines.push(`Responder: ${item.subject}`);
+  for (const item of buckets.waiting.slice(0, 2)) lines.push(`Pendiente: ${item.subject}`);
+  return lines;
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -557,6 +583,33 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
+    }
+    if (url.pathname === '/api/memory' && req.method === 'GET') {
+      const user = url.searchParams.get('user');
+      if (!user) return json(res, 400, { error: 'Falta user.' });
+      return json(res, 200, readMemory(user));
+    }
+    if (url.pathname === '/api/memory' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.user) return json(res, 400, { error: 'Falta user.' });
+      const memory = readMemory(input.user);
+      memory.messages = Array.isArray(input.messages) ? input.messages.slice(-60) : memory.messages;
+      if (input.briefing !== undefined) memory.briefing = input.briefing;
+      writeMemory(input.user, memory);
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === '/api/tuki/briefing') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      try {
+        const mail = await gmailMessages(session);
+        const lines = briefingFor(mail);
+        const user = session.user.id;
+        const memory = readMemory(user);
+        memory.briefing = { date: new Date().toISOString().slice(0, 10), lines };
+        writeMemory(user, memory);
+        return json(res, 200, { lines, date: memory.briefing.date });
+      } catch (error) { return json(res, 502, { error: `Briefing no disponible: ${error.message}` }); }
     }
     if (url.pathname === '/api/mcp/permissions' && req.method === 'GET') {
       const user = url.searchParams.get('user');

@@ -101,3 +101,24 @@ Implementar el **briefing de correo**:
 - borrador de resumen.
 
 Sin envío automático.
+
+
+## Implementado: memoria y briefing
+
+- Memoria de conversación en `~/.muta/memory/<usuario>.json`.
+- Se guardan los últimos 60 mensajes.
+- Al abrir Tuki, se recupera la conversación.
+- Briefing automático al entrar en la cuenta personal:
+  - correos sin leer;
+  - cuántos requieren respuesta;
+  - cuántos esperan;
+  - asuntos prioritarios.
+- El briefing se guarda en la memoria del usuario.
+
+### API
+
+```http
+GET  /api/memory?user=<id>
+POST /api/memory
+GET  /api/tuki/briefing
+```
