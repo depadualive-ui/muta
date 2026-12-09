@@ -124,7 +124,22 @@ function classifyMail(subject, snippet, from) {
   return { bucket: 'info', reason: 'Información sin acción inmediata.' };
 }
 
-async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki') {
+function createReminder(text, now = new Date()) {
+  if (!/(recordatorio|recu[eé]rdame|recordar)/i.test(text)) return null;
+  const time = text.match(/(\d{1,2}):(\d{2})/);
+  if (!time) return null;
+  const due = new Date(now);
+  if (/mañana/i.test(text)) due.setDate(due.getDate() + 1);
+  due.setHours(Number(time[1]), Number(time[2]), 0, 0);
+  if (due <= now) due.setDate(due.getDate() + 1);
+  return { id: `rem_${Date.now()}`, text: text.slice(0, 240), due: due.toISOString(), createdAt: now.toISOString(), done: false };
+}
+
+function calendarContext(events) {
+  return events.slice(0, 8).map(event => `- ${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}`).join('\n');
+}
+
+async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '') {
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -133,7 +148,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa, al calendario ni a Gmail en este chat. No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}` },
+        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}` },
         ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
@@ -670,12 +685,25 @@ const server = http.createServer(async (req, res) => {
       try {
         const session = currentSession(req);
         let mailContext = '';
+        let calendar = '';
         let mail = [];
         if (session && input.useGmail) {
           try {
             mail = await gmailMessages(session);
             mailContext = mail.slice(0, 6).map(item => `- De: ${item.from} | Asunto: ${item.subject} | ${item.snippet}`).join('\n');
           } catch { /* Gmail opcional */ }
+        }
+        if (session && input.useCalendar) {
+          try { calendar = calendarContext(await calendarEvents(session)); } catch { /* Calendar opcional */ }
+        }
+        if (session && input.useCalendar) {
+          const reminder = createReminder(String(input.messages?.at?.(-1)?.content || ''));
+          if (reminder) {
+            const memory = readMemory(session.user.id);
+            memory.reminders = [...(memory.reminders || []), reminder];
+            writeMemory(session.user.id, memory);
+            return json(res, 200, { reply: `Recordatorio creado para ${new Date(reminder.due).toLocaleString('es-ES')}.`, reminder });
+          }
         }
         const last = String(input.messages?.at?.(-1)?.content || '').toLowerCase();
         const wantsScreen = /(pantalla|muestra|muéstrame|enséñame|abre|ver).*(correo|email|mensaje)|correo.*(pantalla|ver)/i.test(last);
@@ -691,7 +719,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki'), gmailContext: Boolean(mailContext), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar), gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }
@@ -707,6 +735,12 @@ const server = http.createServer(async (req, res) => {
       if (!session) return json(res, 401, { error: 'No session' });
       try { const events = await calendarEvents(session); const conflicts = markConflicts(events); return json(res, 200, { events, conflicts }); }
       catch (error) { return json(res, 502, { error: `Calendar no disponible: ${error.message}` }); }
+    }
+    if (url.pathname === '/api/tuki/reminders') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      const memory = readMemory(session.user.id);
+      return json(res, 200, { reminders: (memory.reminders || []).filter(item => !item.done) });
     }
     if (url.pathname === '/api/tuki/meeting-prep') {
       const session = currentSession(req);

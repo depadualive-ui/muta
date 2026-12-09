@@ -436,6 +436,25 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     const granted = await systemNotify('Muta', 'Avisos de agenda activados.');
     setNotifications(granted ? 'granted' : 'denied');
   }
+  useEffect(() => {
+    const check = async () => {
+      try {
+        const response = await fetch('/api/tuki/reminders');
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const reminder of data.reminders || []) {
+          if (new Date(reminder.due).getTime() > Date.now()) continue;
+          const key = `muta-v2-reminder-${user.id}-${reminder.id}`;
+          if (localStorage.getItem(key)) continue;
+          localStorage.setItem(key, '1');
+          void systemNotify('Tuki · Recordatorio', reminder.text);
+        }
+      } catch { /* sin recordatorios */ }
+    };
+    void check();
+    const timer = setInterval(check, 30_000);
+    return () => clearInterval(timer);
+  }, [user.id]);
   async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep' | 'calendar') {
     const response = await fetch(`/api/tuki/${kind}`);
     const data = await response.json();
@@ -490,7 +509,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         </div>
       </main>
       {!chatOpen && <BottomChatBar lang={lang} allowMut={false} onOpen={(next) => { setChatAgent(next); setChatOpen(true); }} />}
-      {chatOpen && <div className="inline-chat"><TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail inline initialAgent={chatAgent} allowMut={false} onClose={() => setChatOpen(false)} /></div>}
+      {chatOpen && <div className="inline-chat"><TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail useCalendar inline initialAgent={chatAgent} allowMut={false} onClose={() => setChatOpen(false)} /></div>}
     </div>
   );
 }
@@ -791,7 +810,7 @@ function SkillsPanel({ activeId, onPick, onClose }: { activeId?: string | null; 
   );
 }
 
-function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false, dock = false, inline = false, initialAgent = 'tuki', allowMut = false, department = '' }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean; dock?: boolean; inline?: boolean; initialAgent?: ChatAgent; allowMut?: boolean; department?: string }) {
+function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false, useCalendar = false, dock = false, inline = false, initialAgent = 'tuki', allowMut = false, department = '' }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean; useCalendar?: boolean; dock?: boolean; inline?: boolean; initialAgent?: ChatAgent; allowMut?: boolean; department?: string }) {
   const [agent, setAgent] = useState<ChatAgent>(initialAgent);
   const greeting = (next: ChatAgent) => next === 'mut' ? `Hola, ${user.name}. Soy Mut.${department}. Puedo ayudarte con el trabajo de tu departamento.` : (lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.`);
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; email?: { id: string; subject: string; from: string; body: string } }[]>([
@@ -886,7 +905,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail: agent === 'tuki' && useGmail, skillId: agent === 'tuki' ? skill?.id || null : null, agent, department }) });
+      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail: agent === 'tuki' && useGmail, useCalendar: agent === 'tuki' && useCalendar, skillId: agent === 'tuki' ? skill?.id || null : null, agent, department }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
       setMessages([...next, { role: 'assistant', content: data.reply, email: data.email }]);
