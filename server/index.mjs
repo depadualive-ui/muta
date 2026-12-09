@@ -412,10 +412,42 @@ function extractCommitments(messages, selfEmail) {
       sourceSubject: mail.subject,
       quote: mail.snippet.slice(0, 220),
       status: 'pending',
+      followUp: false,
+      source: 'rules',
       createdAt: new Date().toISOString(),
     });
   }
   return found;
+}
+
+async function qwenCommitments(messages, selfEmail) {
+  if (!messages.length) return [];
+  const input = messages.slice(0, 12).map((mail, index) => ({ index, from: mail.from, to: mail.to, subject: mail.subject, snippet: mail.snippet.slice(0, 500) }));
+  const response = await fetch(`${OLLAMA}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: MODEL,
+      stream: false,
+      think: false,
+      format: 'json',
+      messages: [
+        { role: 'system', content: 'Extrae compromisos de correo. Devuelve SOLO JSON {"items":[{"index":0,"promise":"...","person":"...","due":"...","confidence":0.0,"quote":"..."}]}. Solo si hay una promesa o algo pendiente. due solo si aparece una fecha o día explícito; si no, "sin fecha". No inventes.' },
+        { role: 'user', content: JSON.stringify(input) },
+      ],
+      options: { temperature: 0, num_ctx: 4096, num_predict: 500 },
+    }),
+  });
+  if (!response.ok) return [];
+  const data = await response.json();
+  let parsed;
+  try { parsed = JSON.parse(data.message?.content || '{}'); } catch { return []; }
+  return (parsed.items || []).flatMap(item => {
+    const mail = messages[Number(item.index)];
+    if (!mail || !item.promise) return [];
+    const outbound = (mail.from || '').toLowerCase().includes(String(selfEmail).toLowerCase());
+    return [{ id: `${mail.id}:${outbound ? 'out' : 'in'}:qwen`, direction: outbound ? 'outbound' : 'inbound', person: String(item.person || (outbound ? mail.to : mail.from) || '').replace(/<.*?>/g, '').trim(), what: String(item.promise).slice(0, 160), due: String(item.due || 'sin fecha').slice(0, 40), sourceId: mail.id, sourceSubject: mail.subject, quote: String(item.quote || mail.snippet).slice(0, 220), status: 'pending', followUp: false, source: 'qwen', createdAt: new Date().toISOString() }];
+  });
 }
 
 async function body(req) {
@@ -616,9 +648,13 @@ const server = http.createServer(async (req, res) => {
         const [inbox, sent] = await Promise.all([gmailMessages(session, 'is:unread', 8), gmailMessages(session, 'in:sent newer_than:30d', 8)]);
         const incoming = extractCommitments(inbox, session.user.email);
         const outgoing = extractCommitments(sent, session.user.email);
+        const ruleIds = new Set([...incoming, ...outgoing].map(item => item.sourceId));
+        const ambiguous = [...inbox, ...sent].filter(mail => !ruleIds.has(mail.id));
+        let aiItems = [];
+        try { aiItems = await qwenCommitments(ambiguous, session.user.email); } catch { /* reglas suficientes */ }
         const memory = readMemory(session.user.id);
         const previous = new Map((memory.commitments || []).map(item => [item.id, item]));
-        const merged = [...incoming, ...outgoing].map(item => ({ ...item, status: previous.get(item.id)?.status || item.status }));
+        const merged = [...incoming, ...outgoing, ...aiItems].map(item => ({ ...item, status: previous.get(item.id)?.status || item.status, followUp: previous.get(item.id)?.followUp || item.followUp }));
         for (const item of previous.values()) if (!merged.some(next => next.id === item.id)) merged.push(item);
         memory.commitments = merged.slice(0, 80);
         writeMemory(session.user.id, memory);
@@ -634,6 +670,17 @@ const server = http.createServer(async (req, res) => {
       const item = (memory.commitments || []).find(entry => entry.id === input.id);
       if (!item) return json(res, 404, { error: 'Compromiso no encontrado.' });
       item.status = input.status;
+      writeMemory(session.user.id, memory);
+      return json(res, 200, { ok: true, commitment: item });
+    }
+    if (url.pathname === '/api/tuki/commitments/followup' && req.method === 'POST') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      const input = await body(req);
+      const memory = readMemory(session.user.id);
+      const item = (memory.commitments || []).find(entry => entry.id === input.id);
+      if (!item) return json(res, 404, { error: 'Compromiso no encontrado.' });
+      item.followUp = Boolean(input.enabled);
       writeMemory(session.user.id, memory);
       return json(res, 200, { ok: true, commitment: item });
     }
@@ -659,6 +706,8 @@ const server = http.createServer(async (req, res) => {
         const lines = briefingFor(mail);
         const user = session.user.id;
         const memory = readMemory(user);
+        const pendingCommitments = (memory.commitments || []).filter(item => item.status === 'pending');
+        if (pendingCommitments.length) lines.push(`${pendingCommitments.length} compromisos pendientes en tu lista.`);
         memory.briefing = { date: new Date().toISOString().slice(0, 10), lines };
         writeMemory(user, memory);
         return json(res, 200, { lines, date: memory.briefing.date });

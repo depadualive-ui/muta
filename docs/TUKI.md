@@ -145,3 +145,20 @@ POST /api/tuki/commitments/status
 - Reglas, todavía sin Qwen.
 - Solo últimos 8 no leídos y 8 enviados.
 - Las fechas son texto, no eventos de calendario.
+
+
+## Qwen y seguimiento
+
+- Las reglas detectan primero.
+- Si un correo no encaja, Qwen revisa los ambiguos.
+- Cada compromiso conserva cita y correo de origen.
+- Se puede activar **Seguimiento**.
+- El briefing añade cuántos compromisos pendientes hay.
+
+### API
+
+```http
+GET  /api/tuki/commitments
+POST /api/tuki/commitments/status
+POST /api/tuki/commitments/followup
+```
