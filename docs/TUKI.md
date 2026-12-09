@@ -223,3 +223,12 @@ Hay que volver a autorizar Google para conceder el permiso de calendario.
 - Comprueba el calendario cada 60 segundos.
 - Si un evento en conflicto empieza en los próximos 30 minutos, muestra un aviso.
 - El aviso permite abrir la agenda o cerrarlo.
+
+
+## Notificaciones del sistema
+
+- Botón **Activar avisos**.
+- Pide permiso al navegador/WebView.
+- Si hay un conflicto en los próximos 30 minutos, además del banner, lanza una notificación.
+- Solo una vez por evento y día.
+- Si el sistema no soporta notificaciones, el banner sigue funcionando.

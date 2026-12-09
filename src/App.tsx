@@ -362,6 +362,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [review, setReview] = useState<{ title: string; lines: string[] } | null>(null);
   const [conflictWarning, setConflictWarning] = useState('');
+  const [notifications, setNotifications] = useState<string>(() => typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
   useEffect(() => { if (chatOpen) setTimeout(() => document.querySelector('.inline-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }, [chatOpen]);
   useEffect(() => { fetch('/api/tuki/briefing').then(response => response.ok ? response.json() : null).then(data => { if (data?.lines) setBriefing(data.lines); }).catch(() => {}); }, []);
   useEffect(() => { fetch('/api/tuki/commitments').then(response => response.ok ? response.json() : null).then(data => { if (data?.commitments) setCommitments(data.commitments); }).catch(() => {}); }, []);  useEffect(() => {
@@ -402,7 +403,13 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         const upcoming = (data.events || []).filter((event: { conflict?: boolean; start: string }) => event.conflict && event.start && new Date(event.start).getTime() > now && new Date(event.start).getTime() - now <= 30 * 60 * 1000);
         if (upcoming.length) {
           const minutes = Math.max(1, Math.round((new Date(upcoming[0].start).getTime() - now) / 60000));
-          setConflictWarning(`${upcoming.length} conflicto${upcoming.length === 1 ? '' : 's'} · ${upcoming[0].summary} en ${minutes} min`);
+          const text = `${upcoming.length} conflicto${upcoming.length === 1 ? '' : 's'} · ${upcoming[0].summary} en ${minutes} min`;
+          setConflictWarning(text);
+          const key = `muta-v2-notified-${user.id}-${new Date(upcoming[0].start).toISOString().slice(0, 16)}`;
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !localStorage.getItem(key)) {
+            localStorage.setItem(key, '1');
+            new Notification('Muta · Conflicto de agenda', { body: text });
+          }
         }
       } catch { /* Calendar opcional */ }
     };
@@ -410,6 +417,11 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     const timer = setInterval(check, 60_000);
     return () => clearInterval(timer);
   }, [user.id]);
+  async function enableNotifications() {
+    if (typeof Notification === 'undefined') return;
+    const permission = await Notification.requestPermission();
+    setNotifications(permission);
+  }
   async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep' | 'calendar') {
     const response = await fetch(`/api/tuki/${kind}`);
     const data = await response.json();
@@ -441,7 +453,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
         <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={() => setMutNotice(true)}>Hablar con tu Mut</button><button onClick={onLogout}>Desconectar</button></div>
         {status && <p className="fine">{status}</p>}
-        <div className="review-actions"><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Revisión semanal</button><button onClick={() => void loadReview('meeting-prep')}>Preparación de reuniones</button><button onClick={() => void loadReview('calendar')}>Agenda de hoy</button></div>
+        <div className="review-actions"><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Revisión semanal</button><button onClick={() => void loadReview('meeting-prep')}>Preparación de reuniones</button><button onClick={() => void loadReview('calendar')}>Agenda de hoy</button>{notifications !== 'granted' && <button onClick={() => void enableNotifications()}>Activar avisos</button>}</div>
         {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
         {review && <div className="personal-briefing review-box"><b>{review.title}</b>{review.lines.map(line => <span key={line}>{line}</span>)}</div>}
         {briefing.length > 0 && <div className="personal-briefing"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
