@@ -1,0 +1,75 @@
+# Model router local
+
+## Modelos
+
+| Rol | Modelo |
+|---|---|
+| Texto | `qwen3.5:9b-unsloth-q4_k_m` |
+| Fallback | `qwen3.5:4b` |
+| Visión | `qwen2.5vl:7b` |
+
+## Reglas
+
+1. Se elige el modelo por tarea.
+2. Si el modelo principal no está instalado, se usa el fallback.
+3. Antes de cargar uno, se descargan los demás.
+4. Solo un modelo generativo cargado a la vez.
+5. Cada llamada devuelve métricas.
+
+## API
+
+```http
+GET  /api/models/status
+POST /api/models/router
+POST /api/models/unload
+```
+
+### Router
+
+```json
+{ "task": "text" }
+```
+
+o:
+
+```json
+{ "task": "vision" }
+```
+
+### Estado
+
+```json
+{
+  "text": "qwen3.5:9b-unsloth-q4_k_m",
+  "fallback": "qwen3.5:4b",
+  "vision": "qwen2.5vl:7b",
+  "installed": ["..."],
+  "loaded": [],
+  "lastRun": {
+    "model": "qwen3.5:9b-unsloth-q4_k_m",
+    "tokens": 11,
+    "eval_ms": 263,
+    "tokens_per_second": 41.8
+  }
+}
+```
+
+## Medición real
+
+Prueba en la RTX 4060:
+
+```text
+modelo: qwen3.5:9b-unsloth-q4_k_m
+tokens: 11
+eval: 263 ms
+tokens/s: 41.8
+carga: 3,2 s
+```
+
+## Límites
+
+- 8 GB de VRAM.
+- No cargar texto y visión a la vez.
+- Contexto 4k.
+- La carga inicial tarda varios segundos.
+- El router descarga el modelo anterior, pero no fuerza la carga del nuevo hasta la llamada.

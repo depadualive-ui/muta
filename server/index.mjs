@@ -11,7 +11,11 @@ const ROOT = process.env.MUTA_ROOT || path.resolve(CURRENT_DIR, '..');
 const DIST = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 4700);
 const OLLAMA = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
-const MODEL = process.env.LOCAL_MODEL || 'qwen3.5:9b-unsloth-q4_k_m';
+const TEXT_MODEL = process.env.LOCAL_MODEL || 'qwen3.5:9b-unsloth-q4_k_m';
+const FALLBACK_MODEL = process.env.LOCAL_FALLBACK || 'qwen3.5:4b';
+const VISION_MODEL = process.env.LOCAL_VISION || 'qwen2.5vl:7b';
+const MODEL = TEXT_MODEL;
+let lastRun = null;
 const DATA_DIR = process.env.MUTA_DATA || path.join(os.homedir(), '.muta-v2');
 const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
 const BRIEFINGS_FILE = path.join(DATA_DIR, 'briefings.json');
@@ -142,11 +146,13 @@ function calendarContext(events) {
 }
 
 async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '') {
+  const { model } = await ensureModel('text');
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL,
+      model,
+      keep_alive: '5m',
       stream: false,
       think: false,
       messages: [
@@ -158,6 +164,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Qwen no disponible');
+  lastRun = usageOf(model, data);
   return data.message?.content?.trim() || 'No he podido responder.';
 }
 
@@ -439,12 +446,14 @@ function extractCommitments(messages, selfEmail) {
 
 async function qwenCommitments(messages, selfEmail) {
   if (!messages.length) return [];
+  const { model } = await ensureModel('text');
   const input = messages.slice(0, 12).map((mail, index) => ({ index, from: mail.from, to: mail.to, subject: mail.subject, snippet: mail.snippet.slice(0, 500) }));
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL,
+      model,
+      keep_alive: '5m',
       stream: false,
       think: false,
       format: 'json',
@@ -528,6 +537,43 @@ function markConflicts(events) {
   return conflicts;
 }
 
+async function ollamaJson(path, options) {
+  const response = await fetch(`${OLLAMA}${path}`, options);
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || `Ollama ${response.status}`);
+  return data;
+}
+
+async function installedModels() {
+  const data = await ollamaJson('/api/tags');
+  return new Set((data.models || []).map(item => item.name));
+}
+
+async function loadedModels() {
+  try { const data = await ollamaJson('/api/ps'); return (data.models || []).map(item => item.name); } catch { return []; }
+}
+
+async function unloadModel(name) {
+  try { await fetch(`${OLLAMA}/api/generate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name, prompt: '', keep_alive: 0, stream: false }) }); } catch { }
+}
+
+async function ensureModel(kind = 'text') {
+  const wanted = kind === 'vision' ? VISION_MODEL : TEXT_MODEL;
+  const available = await installedModels();
+  let model = wanted;
+  if (!available.has(model)) model = kind === 'text' ? FALLBACK_MODEL : '';
+  if (!model || !available.has(model)) throw new Error(`No hay modelo local para ${kind}.`);
+  const loaded = await loadedModels();
+  for (const item of loaded) if (item !== model) await unloadModel(item);
+  return { model, fallback: model !== wanted };
+}
+
+function usageOf(model, data) {
+  const seconds = Number(data.eval_duration || 0) / 1e9;
+  const tokens = Number(data.eval_count || 0);
+  return { model, tokens, eval_ms: Math.round(seconds * 1000), tokens_per_second: seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : null, load_ms: Math.round(Number(data.load_duration || 0) / 1e6), at: new Date().toISOString() };
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -544,11 +590,13 @@ Devuelve SOLO este JSON, sin markdown:
 No inventes datos, empleados ni importes. No ejecutes nada.`;
 
 async function classify(title, description) {
+  const { model, fallback } = await ensureModel('text');
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: MODEL,
+      model,
+      keep_alive: '5m',
       stream: false,
       think: false,
       format: 'json',
@@ -579,7 +627,9 @@ async function classify(title, description) {
     confidence: Math.max(0, Math.min(1, Number(parsed.confidence) || 0)),
     reason: typeof parsed.reason === 'string' ? parsed.reason : '',
     steps: Array.isArray(parsed.steps) ? parsed.steps.filter(step => typeof step === 'string').slice(0, 6) : [],
-    model: MODEL,
+    model,
+    fallback,
+    usage: lastRun,
   };
 }
 
@@ -725,7 +775,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar), gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }
@@ -917,6 +967,23 @@ const server = http.createServer(async (req, res) => {
       const id = decodeURIComponent(url.pathname.slice('/api/skills/'.length));
       const skill = discoverSkills().find(item => item.id === id);
       return skill ? json(res, 200, skill) : json(res, 404, { error: 'Skill no encontrada.' });
+    }
+    if (url.pathname === '/api/models/status') {
+      try {
+        const installed = [...(await installedModels())];
+        const loaded = await loadedModels();
+        return json(res, 200, { text: TEXT_MODEL, fallback: FALLBACK_MODEL, vision: VISION_MODEL, installed, loaded, lastRun });
+      } catch (error) { console.error('models/status', error); return json(res, 503, { error: error.message }); }
+    }
+    if (url.pathname === '/api/models/router' && req.method === 'POST') {
+      const input = await body(req);
+      try { return json(res, 200, await ensureModel(input.task === 'vision' ? 'vision' : 'text')); }
+      catch (error) { return json(res, 503, { error: error.message }); }
+    }
+    if (url.pathname === '/api/models/unload' && req.method === 'POST') {
+      const loaded = await loadedModels();
+      for (const model of loaded) await unloadModel(model);
+      return json(res, 200, { unloaded: loaded });
     }
     if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
 
