@@ -450,6 +450,32 @@ async function qwenCommitments(messages, selfEmail) {
   });
 }
 
+function closeDayLines(mail, memory) {
+  const pending = (memory.commitments || []).filter(item => item.status === 'pending');
+  const followUps = pending.filter(item => item.followUp);
+  const waiting = mail.filter(item => item.bucket === 'waiting');
+  const lines = [];
+  lines.push(pending.length ? `${pending.length} compromisos pendientes.` : 'Sin compromisos pendientes.');
+  if (waiting.length) lines.push(`${waiting.length} correos esperando respuesta.`);
+  for (const item of pending.slice(0, 3)) lines.push(`Mañana: ${item.what}${item.due !== 'sin fecha' ? ` (${item.due})` : ''}.`);
+  if (followUps.length) lines.push(`${followUps.length} con seguimiento activo.`);
+  return lines;
+}
+
+function weeklyLines(memory) {
+  const items = memory.commitments || [];
+  const pending = items.filter(item => item.status === 'pending').length;
+  const done = items.filter(item => item.status === 'done').length;
+  const dismissed = items.filter(item => item.status === 'dismissed').length;
+  const lines = [`Compromisos: ${pending} pendientes, ${done} hechos, ${dismissed} descartados.`];
+  const people = [...new Set(items.filter(item => item.status === 'pending' && item.person).map(item => item.person))].slice(0, 5);
+  if (people.length) lines.push(`Pendiente con: ${people.join(', ')}.`);
+  const followed = items.filter(item => item.followUp).length;
+  if (followed) lines.push(`${followed} con seguimiento activo.`);
+  if (!items.length) lines.push('Todavía no hay compromisos registrados.');
+  return lines;
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -640,6 +666,27 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
+    }
+    if (url.pathname === '/api/tuki/close-day') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      try {
+        const mail = await gmailMessages(session);
+        const memory = readMemory(session.user.id);
+        const lines = closeDayLines(mail, memory);
+        memory.closeDay = { date: new Date().toISOString().slice(0, 10), lines };
+        writeMemory(session.user.id, memory);
+        return json(res, 200, { lines, date: memory.closeDay.date });
+      } catch (error) { return json(res, 502, { error: error.message }); }
+    }
+    if (url.pathname === '/api/tuki/weekly') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      const memory = readMemory(session.user.id);
+      const lines = weeklyLines(memory);
+      memory.weekly = { date: new Date().toISOString().slice(0, 10), lines };
+      writeMemory(session.user.id, memory);
+      return json(res, 200, { lines, date: memory.weekly.date });
     }
     if (url.pathname === '/api/tuki/commitments' && req.method === 'GET') {
       const session = currentSession(req);

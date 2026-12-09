@@ -162,3 +162,18 @@ GET  /api/tuki/commitments
 POST /api/tuki/commitments/status
 POST /api/tuki/commitments/followup
 ```
+
+
+## Implementado: cierre del día y revisión semanal
+
+- **Cierre del día**: compromisos pendientes, correos esperando y prioridades para mañana.
+- **Revisión semanal**: pendientes, hechos, descartados, personas y seguimientos.
+- Ambos se guardan en memoria.
+- No inventan métricas: cuentan lo que hay.
+
+### API
+
+```http
+GET /api/tuki/close-day
+GET /api/tuki/weekly
+```
