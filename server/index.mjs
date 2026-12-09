@@ -60,7 +60,7 @@ function makeBriefing(items) {
 }
 
 
-const GOOGLE_FILE = path.join(ROOT, 'google-oauth.json');
+const GOOGLE_FILE = process.env.GOOGLE_OAUTH_FILE || [path.join(ROOT, 'google-oauth.json'), path.join(MUTA_HOME, 'google-oauth.json')].find(file => fs.existsSync(file)) || path.join(MUTA_HOME, 'google-oauth.json');
 const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly'];
 const states = new Map();
 const sessions = new Map();
