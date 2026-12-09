@@ -167,7 +167,7 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 
 .personal-main{transform:translateY(-3cm)}
-.tuki-panel.dock{top:auto;bottom:0;right:auto;left:50%;transform:translateX(-50%);width:min(920px,96vw);max-height:62vh;border-radius:14px 14px 0 0;border-bottom:0}
+.tuki-panel.dock{position:fixed;top:auto;bottom:0;right:auto;left:50%;transform:translateX(-50%);width:min(920px,96vw);max-height:62vh;border-radius:14px 14px 0 0;border-bottom:0}
 .mut-notice{font-size:9px;color:var(--graphite);border-left:2px solid var(--celeste);padding:6px 8px;background:color-mix(in srgb,var(--celeste) 5%,transparent);margin:8px 0}
 @media(max-width:700px){.personal-main{transform:none}.tuki-panel.dock{width:100vw;border-radius:0}}
 
@@ -184,3 +184,6 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .top-tools{display:flex;gap:4px;margin-right:auto}.top-tools button{border:1px solid var(--line);background:var(--paper);border-radius:5px;padding:2px 7px;color:var(--graphite);font-size:11px;line-height:1.4}.top-tools button:hover{color:var(--ink);border-color:var(--ink)}
 .top{gap:12px;position:relative;z-index:20;background:var(--paper2)}
 @media(max-width:1100px){.dept-view.context-collapsed{grid-template-columns:1fr}.app.rail-collapsed{grid-template-columns:0 minmax(0,1fr)}}
+
+
+.dsh-composer{border-top:1px solid var(--line);background:var(--paper2);padding:7px 10px}.dsh-tools{display:flex;align-items:center;gap:5px}.dsh-tools button{width:24px;height:24px;border:1px solid var(--line);background:var(--paper);border-radius:50%;color:var(--graphite);font-size:12px;line-height:1}.dsh-tools button.recording{background:#b42318;border-color:#b42318;color:#fff}.dsh-model{margin-left:auto;font:8px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--graphite)}.dsh-inputrow{display:flex;align-items:center;gap:6px;margin-top:5px}.dsh-inputrow input{flex:1;border:0;background:transparent;color:var(--ink);font:11px inherit;outline:none}.dsh-inputrow button{width:28px;height:28px;border:0;border-radius:50%;background:var(--celeste);color:#fff;font-size:14px}.attachment-row{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:5px}.attachment-row span{font:8px var(--mono);border:1px solid var(--line);border-radius:99px;padding:2px 6px;color:var(--graphite)}.attachment-row button{border:0;background:transparent;color:var(--celeste);padding:0 0 0 4px}

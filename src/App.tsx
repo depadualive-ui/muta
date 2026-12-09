@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { t, type Lang } from './i18n';
 import './styles.css';
 
@@ -339,7 +339,7 @@ export default function App() {
         )}
       </main>
 
-      <BottomChatBar lang={lang} allowMut onOpen={(agent) => { setChatAgent(agent); setTuki(true); }} />
+      {!tuki && <BottomChatBar lang={lang} allowMut onOpen={(agent) => { setChatAgent(agent); setTuki(true); }} />}
       {!available && (
         <div className="tuki-sleep">
           <img src="/tuki.png" alt="Tuki" /><span><b>Tuki en segundo plano</b><small>{sleeping ? 'Vuelve por la mañana' : `Fuera de tu horario · ${desk?.start}–${desk?.end}`}</small></span>
@@ -400,7 +400,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
           })}
         </div>
       </main>
-      <BottomChatBar lang={lang} allowMut={false} onOpen={(next) => { setChatAgent(next); setChatOpen(true); }} />
+      {!chatOpen && <BottomChatBar lang={lang} allowMut={false} onOpen={(next) => { setChatAgent(next); setChatOpen(true); }} />}
       {chatOpen && <TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail dock initialAgent={chatAgent} allowMut={false} onClose={() => setChatOpen(false)} />}
     </div>
   );
@@ -709,16 +709,76 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [attachments, setAttachments] = useState<{ name: string; type: string; text: string }[]>([]);
+  const [recording, setRecording] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const mediaRef = useRef<MediaRecorder | null>(null);
+  const recognitionRef = useRef<any>(null);
   const [openEmail, setOpenEmail] = useState<MailView | null>(null);
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [pluginsOpen, setPluginsOpen] = useState(false);
   const [skill, setSkill] = useState<SkillMeta | null>(null);
+  async function addFiles(files: FileList | null) {
+    if (!files?.length) return;
+    const next: { name: string; type: string; text: string }[] = [];
+    for (const file of Array.from(files).slice(0, 4)) {
+      const readable = file.type.startsWith('text/') || /\.(txt|md|json|csv|log)$/i.test(file.name);
+      const text = readable ? (await file.text()).slice(0, 5000) : '';
+      next.push({ name: file.name, type: file.type || 'archivo', text });
+    }
+    setAttachments(previous => [...previous, ...next].slice(0, 4));
+  }
+
+  function toggleDictation() {
+    if (dictating) { recognitionRef.current?.stop(); setDictating(false); return; }
+    const Recognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!Recognition) { setError('El dictado no está disponible en este navegador.'); return; }
+    const recognition = new Recognition();
+    const base = input;
+    recognition.lang = lang === 'en' ? 'en-US' : 'es-ES';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onresult = (event: any) => {
+      let transcript = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) transcript += event.results[i][0].transcript;
+      setInput(`${base} ${transcript}`.trim());
+    };
+    recognition.onerror = () => { setDictating(false); setError('No se pudo iniciar el dictado.'); };
+    recognition.onend = () => setDictating(false);
+    recognition.start();
+    recognitionRef.current = recognition;
+    setDictating(true);
+  }
+
+  async function toggleRecording() {
+    if (recording) { mediaRef.current?.stop(); setRecording(false); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        setAttachments(previous => [...previous, { name: `audio-${Date.now()}.webm`, type: blob.type || 'audio/webm', text: '' }].slice(0, 4));
+        stream.getTracks().forEach(track => track.stop());
+        setRecording(false);
+      };
+      recorder.start();
+      mediaRef.current = recorder;
+      setRecording(true);
+    } catch { setError('No se pudo acceder al micrófono.'); }
+  }
+
   async function send() {
     const text = input.trim();
     if (!text || busy) return;
-    const next = [...messages, { role: 'user' as const, content: text }];
+    const attachmentText = attachments.map(item => `[Archivo: ${item.name}]\n${item.text || '(solo metadatos; audio o binario sin transcripción)'}`).join('\n\n');
+    const content = [text, attachmentText].filter(Boolean).join('\n\n');
+    const next = [...messages, { role: 'user' as const, content }];
     setMessages(next);
     setInput('');
+    setAttachments([]);
     setBusy(true);
     setError('');
     try {
@@ -747,7 +807,12 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
         </div>
         {onSleep && agent === 'tuki' && <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>}
         {skill && <div className="skill-active"><span>Skill: {skill.name}</span><button onClick={() => setSkill(null)}>Quitar</button></div>}
-        <div className="composer"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Ask Tuki for something…' : 'Pídele algo a Tuki…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
+        <div className="dsh-composer">
+          {attachments.length > 0 && <div className="attachment-row">{attachments.map(item => <span key={item.name}>{item.name}<button onClick={() => setAttachments(previous => previous.filter(file => file.name !== item.name))}>×</button></span>)}</div>}
+          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><span className="dsh-model">Qwen 9B · local</span></div>
+          <div className="dsh-inputrow"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Send a message or attach a file…' : 'Envía un mensaje o adjunta un archivo…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
+          <input ref={fileRef} type="file" multiple hidden onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} />
+        </div>
       </aside>
       {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}
       {skillsOpen && <SkillsPanel activeId={skill?.id} onPick={picked => { setSkill(picked); setSkillsOpen(false); }} onClose={() => setSkillsOpen(false)} />}
