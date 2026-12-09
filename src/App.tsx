@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { t, type Lang } from './i18n';
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import './styles.css';
 
 type DeptId = 'rrhh' | 'it' | 'atc' | 'log';
@@ -34,6 +35,20 @@ const DEPTS: Dept[] = [
 
 type Employee = { id: 'nuria' | 'antonio' | 'miguel' | 'antonio.padua'; name: string; deptId: DeptId; role: string; email: string; password: string };
 type DeskConfig = { department: DeptId; role: string; start: string; end: string; modules: string[] };
+async function systemNotify(title: string, body: string): Promise<boolean> {
+  try {
+    let granted = await isPermissionGranted();
+    if (!granted) granted = (await requestPermission()) === 'granted';
+    if (granted) { sendNotification({ title, body }); return true; }
+  } catch { /* no es Tauri */ }
+  try {
+    if (typeof Notification === 'undefined') return false;
+    if (Notification.permission === 'default') await Notification.requestPermission();
+    if (Notification.permission === 'granted') { new Notification(title, { body }); return true; }
+  } catch { /* sin permisos */ }
+  return false;
+}
+
 type GoogleUser = { id: string; name: string; email: string; picture?: string; personal: true };
 type RemoteClassification = { department: DeptId | null; procedure: string; confidence: number; reason: string; steps: string[]; model?: string };
 
@@ -406,9 +421,9 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
           const text = `${upcoming.length} conflicto${upcoming.length === 1 ? '' : 's'} · ${upcoming[0].summary} en ${minutes} min`;
           setConflictWarning(text);
           const key = `muta-v2-notified-${user.id}-${new Date(upcoming[0].start).toISOString().slice(0, 16)}`;
-          if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && !localStorage.getItem(key)) {
+          if (notifications === 'granted' && !localStorage.getItem(key)) {
             localStorage.setItem(key, '1');
-            new Notification('Muta · Conflicto de agenda', { body: text });
+            void systemNotify('Muta · Conflicto de agenda', text);
           }
         }
       } catch { /* Calendar opcional */ }
@@ -418,9 +433,8 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     return () => clearInterval(timer);
   }, [user.id]);
   async function enableNotifications() {
-    if (typeof Notification === 'undefined') return;
-    const permission = await Notification.requestPermission();
-    setNotifications(permission);
+    const granted = await systemNotify('Muta', 'Avisos de agenda activados.');
+    setNotifications(granted ? 'granted' : 'denied');
   }
   async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep' | 'calendar') {
     const response = await fetch(`/api/tuki/${kind}`);

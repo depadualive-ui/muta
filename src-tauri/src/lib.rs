@@ -38,6 +38,7 @@ fn spawn_sidecar(app: &tauri::AppHandle) -> Option<CommandChild> {
 pub fn run() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let child = spawn_sidecar(app.handle());
             app.manage(Mutex::new(child));
