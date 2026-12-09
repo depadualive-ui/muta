@@ -177,3 +177,22 @@ POST /api/tuki/commitments/followup
 GET /api/tuki/close-day
 GET /api/tuki/weekly
 ```
+
+
+## Implementado: cierre automático y reuniones
+
+- A las 18:00, si la app está abierta, se ejecuta el cierre del día una vez.
+- Se guarda la fecha para no repetirlo.
+- El briefing incluye las reuniones detectadas en no leídos.
+- Botón **Preparación de reuniones**.
+
+### API
+
+```http
+GET /api/tuki/meeting-prep
+```
+
+### Límite
+
+- El cierre automático depende de que la app esté abierta.
+- No hay calendario conectado: las reuniones salen del correo.

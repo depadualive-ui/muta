@@ -476,6 +476,12 @@ function weeklyLines(memory) {
   return lines;
 }
 
+function meetingLines(mail) {
+  const meetings = mail.filter(item => /(reuni[oó]n|meeting|llamada|videollamada|call)/i.test(`${item.subject} ${item.snippet}`));
+  if (!meetings.length) return ['No hay reuniones o llamadas en los correos no leídos.'];
+  return meetings.slice(0, 5).map(item => `Preparar: ${item.subject} (${item.from.replace(/<.*?>/g, '').trim()})`);
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -667,6 +673,15 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
     }
+    if (url.pathname === '/api/tuki/meeting-prep') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      try {
+        const mail = await gmailMessages(session);
+        const lines = meetingLines(mail);
+        return json(res, 200, { lines });
+      } catch (error) { return json(res, 502, { error: error.message }); }
+    }
     if (url.pathname === '/api/tuki/close-day') {
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'No session' });
@@ -755,6 +770,7 @@ const server = http.createServer(async (req, res) => {
         const memory = readMemory(user);
         const pendingCommitments = (memory.commitments || []).filter(item => item.status === 'pending');
         if (pendingCommitments.length) lines.push(`${pendingCommitments.length} compromisos pendientes en tu lista.`);
+        lines.push(...meetingLines(mail).slice(0, 2));
         memory.briefing = { date: new Date().toISOString().slice(0, 10), lines };
         writeMemory(user, memory);
         return json(res, 200, { lines, date: memory.briefing.date });
