@@ -196,3 +196,23 @@ GET /api/tuki/meeting-prep
 
 - El cierre automático depende de que la app esté abierta.
 - No hay calendario conectado: las reuniones salen del correo.
+
+
+## Implementado: Google Calendar
+
+- Scope `calendar.readonly`.
+- Lee el calendario principal.
+- Próximos 2 días.
+- Botón **Agenda de hoy**.
+- La preparación de reuniones combina correo y calendario.
+- El briefing incluye los próximos eventos.
+
+### API
+
+```http
+GET /api/tuki/calendar
+```
+
+### Límite
+
+Hay que volver a autorizar Google para conceder el permiso de calendario.

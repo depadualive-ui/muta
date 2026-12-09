@@ -391,10 +391,16 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     }
   }
   useEffect(() => { void load(); }, []);
-  async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep') {
+  async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep' | 'calendar') {
     const response = await fetch(`/api/tuki/${kind}`);
     const data = await response.json();
-    if (response.ok) setReview({ title: kind === 'weekly' ? 'Revisión semanal' : kind === 'meeting-prep' ? 'Preparación de reuniones' : 'Cierre del día', lines: data.lines || [] });
+    if (!response.ok) return;
+    if (kind === 'calendar') {
+      const lines = (data.events || []).map((event: { summary: string; start: string; location?: string }) => `${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}${event.location ? ` · ${event.location}` : ''}`);
+      setReview({ title: 'Agenda de hoy y mañana', lines: lines.length ? lines : ['No hay eventos en Google Calendar.'] });
+      return;
+    }
+    setReview({ title: kind === 'weekly' ? 'Revisión semanal' : kind === 'meeting-prep' ? 'Preparación de reuniones' : 'Cierre del día', lines: data.lines || [] });
   }
   async function toggleFollowUp(item: Commitment) {
     const enabled = !item.followUp;
@@ -414,7 +420,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
         <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={() => setMutNotice(true)}>Hablar con tu Mut</button><button onClick={onLogout}>Desconectar</button></div>
         {status && <p className="fine">{status}</p>}
-        <div className="review-actions"><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Revisión semanal</button><button onClick={() => void loadReview('meeting-prep')}>Preparación de reuniones</button></div>
+        <div className="review-actions"><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Revisión semanal</button><button onClick={() => void loadReview('meeting-prep')}>Preparación de reuniones</button><button onClick={() => void loadReview('calendar')}>Agenda de hoy</button></div>
         {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
         {review && <div className="personal-briefing review-box"><b>{review.title}</b>{review.lines.map(line => <span key={line}>{line}</span>)}</div>}
         {briefing.length > 0 && <div className="personal-briefing"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}

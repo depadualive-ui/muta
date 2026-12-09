@@ -62,7 +62,7 @@ function makeBriefing(items) {
 
 
 const GOOGLE_FILE = process.env.GOOGLE_OAUTH_FILE || [path.join(ROOT, 'google-oauth.json'), path.join(MUTA_HOME, 'google-oauth.json')].find(file => fs.existsSync(file)) || path.join(MUTA_HOME, 'google-oauth.json');
-const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly'];
+const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.readonly'];
 const states = new Map();
 const sessions = new Map();
 
@@ -482,6 +482,18 @@ function meetingLines(mail) {
   return meetings.slice(0, 5).map(item => `Preparar: ${item.subject} (${item.from.replace(/<.*?>/g, '').trim()})`);
 }
 
+async function calendarEvents(session) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 2);
+  const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&timeMin=${encodeURIComponent(start.toISOString())}&timeMax=${encodeURIComponent(end.toISOString())}&maxResults=10`;
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${session.tokens.access_token}` } });
+  if (!response.ok) throw new Error(`Calendar ${response.status}`);
+  const data = await response.json();
+  return (data.items || []).map(item => ({ id: item.id, summary: item.summary || 'Evento', start: item.start?.dateTime || item.start?.date || '', end: item.end?.dateTime || item.end?.date || '', location: item.location || '', attendees: (item.attendees || []).map(person => person.email).filter(Boolean).slice(0, 5) }));
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -673,12 +685,22 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
     }
+    if (url.pathname === '/api/tuki/calendar') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      try { return json(res, 200, { events: await calendarEvents(session) }); }
+      catch (error) { return json(res, 502, { error: `Calendar no disponible: ${error.message}` }); }
+    }
     if (url.pathname === '/api/tuki/meeting-prep') {
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'No session' });
       try {
         const mail = await gmailMessages(session);
         const lines = meetingLines(mail);
+        try {
+          const events = await calendarEvents(session);
+          for (const event of events.slice(0, 4)) lines.push(`Agenda: ${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}`);
+        } catch { /* Calendar opcional */ }
         return json(res, 200, { lines });
       } catch (error) { return json(res, 502, { error: error.message }); }
     }
