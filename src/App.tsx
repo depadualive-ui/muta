@@ -359,8 +359,10 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   const [mutNotice, setMutNotice] = useState(false);
   const [chatAgent, setChatAgent] = useState<ChatAgent>('tuki');
   const [briefing, setBriefing] = useState<string[]>([]);
+  const [commitments, setCommitments] = useState<Commitment[]>([]);
   useEffect(() => { if (chatOpen) setTimeout(() => document.querySelector('.inline-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }, [chatOpen]);
   useEffect(() => { fetch('/api/tuki/briefing').then(response => response.ok ? response.json() : null).then(data => { if (data?.lines) setBriefing(data.lines); }).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/tuki/commitments').then(response => response.ok ? response.json() : null).then(data => { if (data?.commitments) setCommitments(data.commitments); }).catch(() => {}); }, []);
   const [messages, setMessages] = useState<{ id: string; subject: string; from: string; snippet: string; bucket: string; reason: string }[]>([]);
   const [status, setStatus] = useState('Cargando correo…');
   async function load() {
@@ -376,6 +378,10 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     }
   }
   useEffect(() => { void load(); }, []);
+  async function updateCommitment(id: string, status: 'done' | 'dismissed') {
+    const response = await fetch('/api/tuki/commitments/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, status }) });
+    if (response.ok) setCommitments(previous => previous.map(item => item.id === id ? { ...item, status } : item));
+  }
   return (
     <div className="personal-desk">
       <div className="personal-top"><span className="word">muta<span>.</span></span><span>Cuenta personal · Tuki</span></div>
@@ -387,6 +393,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         {status && <p className="fine">{status}</p>}
         {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
         {briefing.length > 0 && <div className="personal-briefing"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
+        {commitments.filter(item => item.status === 'pending').length > 0 && <section className="commitments"><div className="commitments-head"><b>Compromisos</b><span>{commitments.filter(item => item.status === 'pending').length} pendientes</span></div>{commitments.filter(item => item.status === 'pending').slice(0, 6).map(item => <article className="commitment" key={item.id}><div><span className="commitment-kind">{item.direction === 'outbound' ? 'Tú prometiste' : 'Te prometieron'}</span><b>{item.what}</b><small>{item.person} · {item.due}</small><p>{item.quote}</p></div><div className="commitment-actions"><button onClick={() => void updateCommitment(item.id, 'done')}>Hecho</button><button onClick={() => void updateCommitment(item.id, 'dismissed')}>Descartar</button></div></article>)}</section>}
         <div className="mail-groups">
           {[
             { key: 'action', label: 'Requiere respuesta', hint: 'Pregunta, decisión o confirmación' },
@@ -612,6 +619,8 @@ function EmailWorkspace({ lang, email, name, onClose }: { lang: Lang; email: Mai
 }
 
 type SkillMeta = { id: string; name: string; description: string; source: string };
+
+type Commitment = { id: string; direction: 'inbound' | 'outbound'; person: string; what: string; due: string; quote: string; status: 'pending' | 'done' | 'dismissed'; sourceSubject: string };
 
 type PluginMeta = { id: string; name: string; version: string; description: string; source: string; mcpServers: string[] };
 

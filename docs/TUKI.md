@@ -122,3 +122,26 @@ GET  /api/memory?user=<id>
 POST /api/memory
 GET  /api/tuki/briefing
 ```
+
+
+## Implementado: compromisos
+
+- Analiza correos recibidos y enviados.
+- Detecta promesas con reglas.
+- Extrae persona, asunto, fecha explícita y cita.
+- No inventa fechas: si no hay, usa `sin fecha`.
+- Guarda estado: `pending`, `done`, `dismissed`.
+- Persiste en `~/.muta/memory/<usuario>.json`.
+
+### API
+
+```http
+GET  /api/tuki/commitments
+POST /api/tuki/commitments/status
+```
+
+### Límites
+
+- Reglas, todavía sin Qwen.
+- Solo últimos 8 no leídos y 8 enviados.
+- Las fechas son texto, no eventos de calendario.

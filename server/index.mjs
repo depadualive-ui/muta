@@ -90,15 +90,15 @@ function decodeIdToken(token) {
   return JSON.parse(Buffer.from(payload.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
 }
 
-async function gmailMessages(session) {
-  const listResponse = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=6&q=is%3Aunread', {
+async function gmailMessages(session, query = 'is:unread', max = 6) {
+  const listResponse = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${max}&q=${encodeURIComponent(query)}`, {
     headers: { Authorization: `Bearer ${session.tokens.access_token}` },
   });
   if (!listResponse.ok) throw new Error(`Gmail ${listResponse.status}`);
   const list = await listResponse.json();
   const ids = (list.messages || []).map(item => item.id);
   return Promise.all(ids.map(async id => {
-    const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`, {
+    const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Date`, {
       headers: { Authorization: `Bearer ${session.tokens.access_token}` },
     });
     if (!response.ok) return { id, subject: 'Sin asunto', from: '', date: '' };
@@ -106,7 +106,7 @@ async function gmailMessages(session) {
     const headers = Object.fromEntries((item.payload?.headers || []).map(h => [h.name.toLowerCase(), h.value]));
     const subject = headers.subject || 'Sin asunto';
     const snippet = item.snippet || '';
-    return { id, subject, from: headers.from || '', date: headers.date || '', snippet, ...classifyMail(subject, snippet, headers.from || '') };
+    return { id, subject, from: headers.from || '', to: headers.to || '', date: headers.date || '', snippet, ...classifyMail(subject, snippet, headers.from || '') };
   }));
 }
 
@@ -393,6 +393,31 @@ function briefingFor(mail) {
   return lines;
 }
 
+function extractCommitments(messages, selfEmail) {
+  const day = /\b(hoy|mañana|lunes|martes|miércoles|jueves|viernes|sábado|domingo|\d{1,2}\/\d{1,2})\b/i;
+  const promise = /(te (lo |la )?(env[ií]o|mando|paso|confirmo)|quedo pendiente|te aviso|lo reviso|reviso|te digo|pendiente)/i;
+  const found = [];
+  for (const mail of messages) {
+    if (!promise.test(mail.snippet) && !promise.test(mail.subject)) continue;
+    const outbound = (mail.from || '').toLowerCase().includes(String(selfEmail).toLowerCase());
+    const person = outbound ? (mail.to || '') : (mail.from || '');
+    const dueMatch = `${mail.subject} ${mail.snippet}`.match(day);
+    found.push({
+      id: `${mail.id}:${outbound ? 'out' : 'in'}`,
+      direction: outbound ? 'outbound' : 'inbound',
+      person: person.replace(/<.*?>/g, '').trim(),
+      what: mail.subject,
+      due: dueMatch ? dueMatch[0] : 'sin fecha',
+      sourceId: mail.id,
+      sourceSubject: mail.subject,
+      quote: mail.snippet.slice(0, 220),
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    });
+  }
+  return found;
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -583,6 +608,34 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
+    }
+    if (url.pathname === '/api/tuki/commitments' && req.method === 'GET') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      try {
+        const [inbox, sent] = await Promise.all([gmailMessages(session, 'is:unread', 8), gmailMessages(session, 'in:sent newer_than:30d', 8)]);
+        const incoming = extractCommitments(inbox, session.user.email);
+        const outgoing = extractCommitments(sent, session.user.email);
+        const memory = readMemory(session.user.id);
+        const previous = new Map((memory.commitments || []).map(item => [item.id, item]));
+        const merged = [...incoming, ...outgoing].map(item => ({ ...item, status: previous.get(item.id)?.status || item.status }));
+        for (const item of previous.values()) if (!merged.some(next => next.id === item.id)) merged.push(item);
+        memory.commitments = merged.slice(0, 80);
+        writeMemory(session.user.id, memory);
+        return json(res, 200, { commitments: memory.commitments });
+      } catch (error) { return json(res, 502, { error: `Compromisos no disponibles: ${error.message}` }); }
+    }
+    if (url.pathname === '/api/tuki/commitments/status' && req.method === 'POST') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      const input = await body(req);
+      if (!input.id || !['pending', 'done', 'dismissed'].includes(input.status)) return json(res, 400, { error: 'Estado inválido.' });
+      const memory = readMemory(session.user.id);
+      const item = (memory.commitments || []).find(entry => entry.id === input.id);
+      if (!item) return json(res, 404, { error: 'Compromiso no encontrado.' });
+      item.status = input.status;
+      writeMemory(session.user.id, memory);
+      return json(res, 200, { ok: true, commitment: item });
     }
     if (url.pathname === '/api/memory' && req.method === 'GET') {
       const user = url.searchParams.get('user');
