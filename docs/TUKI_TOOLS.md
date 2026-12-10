@@ -37,3 +37,28 @@ respuesta: asunto, remitente y fecha reales
 - No hay búsqueda arbitraria todavía; lista los últimos 10.
 - Calendar filtra por días, no por hora exacta.
 - Si Google falla, se devuelve `toolError` y no se inventa la respuesta.
+
+
+## Búsqueda histórica
+
+`gmail_search` acepta una consulta Gmail y un máximo de 50 resultados.
+
+Ejemplo:
+
+```text
+revisa el histórico de correos de LinkedIn
+```
+
+Se ejecuta:
+
+```text
+gmail_search { query: "from:linkedin.com", max: 50 }
+```
+
+Prueba real: 50 correos devueltos.
+
+Límites:
+
+- Devuelve los 50 más recientes que casan con la consulta.
+- No pagina todo el archivo histórico.
+- Se puede afinar con fechas: `from:linkedin.com after:2025/01/01`.

@@ -181,12 +181,18 @@ function calendarContext(events) {
   return events.slice(0, 8).map(event => `- ${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}`).join('\n');
 }
 
-const TUKI_TOOL_NAMES = ['gmail_list_recent', 'calendar_list_events'];
+const TUKI_TOOL_NAMES = ['gmail_list_recent', 'gmail_search', 'calendar_list_events'];
 
 function planTukiTools(text) {
   const lower = String(text).toLowerCase();
   const plan = [];
-  if (/(correo|email|gmail|bandeja|mensaje|mail)/i.test(lower)) plan.push({ name: 'gmail_list_recent', args: { max: 10 } });
+  if (/linkedin/i.test(lower)) {
+    plan.push({ name: 'gmail_search', args: { query: 'from:linkedin.com', max: 50 } });
+  } else if (/(correo|email|gmail|bandeja|mensaje|mail)/i.test(lower)) {
+    const sender = lower.match(/(?:de|from)\s+([a-z0-9._-]{3,})/i);
+    if (sender && !['mi', 'los', 'las', 'un', 'una', 'correo', 'gmail', 'linkedin'].includes(sender[1])) plan.push({ name: 'gmail_search', args: { query: `from:${sender[1]}`, max: 30 } });
+    else plan.push({ name: 'gmail_list_recent', args: { max: 10 } });
+  }
   if (/(calendario|agenda|reuni[oó]n|evento|mañana|hoy)/i.test(lower)) plan.push({ name: 'calendar_list_events', args: { days: 2 } });
   return plan;
 }
@@ -195,6 +201,12 @@ async function executeTukiTool(name, args, session) {
   if (name === 'gmail_list_recent') {
     const messages = await gmailMessages(session, 'in:inbox', Math.min(12, Math.max(1, Number(args.max) || 10)));
     return { tool: name, count: messages.length, messages: messages.map(item => ({ id: item.id, from: item.from, subject: item.subject, date: item.date, snippet: item.snippet })) };
+  }
+  if (name === 'gmail_search') {
+    const query = String(args.query || '').slice(0, 200);
+    if (!query) throw new Error('Falta la consulta de búsqueda.');
+    const messages = await gmailMessages(session, query, Math.min(50, Math.max(1, Number(args.max) || 30)));
+    return { tool: name, query, count: messages.length, messages: messages.map(item => ({ id: item.id, from: item.from, subject: item.subject, date: item.date, snippet: item.snippet })) };
   }
   if (name === 'calendar_list_events') {
     const days = Math.min(7, Math.max(1, Number(args.days) || 2));
