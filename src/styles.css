@@ -226,29 +226,29 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 
 /* Chat estilo DSH: transcript continuo, sin cajas por mensaje */
-.tuki-panel.dock{width:min(860px,94vw);height:min(78vh,820px);max-height:82vh;display:flex;flex-direction:column;border-radius:16px 16px 0 0}
+.tuki-panel.dock{width:min(920px,94vw);height:min(80vh,840px);max-height:84vh;display:flex;flex-direction:column;border-radius:16px 16px 0 0}
 .tuki-panel.dock .tuki-head{flex:none;padding:12px 16px;background:var(--paper2)}
 .tuki-panel.dock .tuki-head img{width:34px;height:34px}
-.tuki-panel.dock .tuki-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 22px}
+.tuki-panel.dock .tuki-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:0}
 .tuki-panel.dock .tuki-briefing{flex:none;margin:14px 0 0}
-.tuki-panel.dock .chat-thread{flex:1;min-height:0;max-height:none;overflow-y:auto;margin:0;padding:18px 0 14px;scroll-behavior:smooth}
-.tuki-panel.dock .chat-msg{border:0;background:transparent;padding:0;margin:0 0 22px;display:flex;flex-direction:column;max-width:100%;border-radius:0;font-size:14px}
+.tuki-panel.dock .chat-thread{flex:1;min-height:0;max-height:none;overflow-y:auto;margin:0 auto;padding:24px 32px 16px;scroll-behavior:smooth;width:100%;max-width:812px}
+.tuki-panel.dock .chat-msg{border:0;background:transparent;padding:0;margin:0 0 16px;display:flex;flex-direction:column;max-width:100%;border-radius:0;font-size:14px}
 .tuki-panel.dock .chat-msg b{display:none}
-.tuki-panel.dock .chat-msg p{font-size:14px;line-height:1.65;margin:0;white-space:pre-wrap}
+.tuki-panel.dock .chat-msg p{font-size:14px;line-height:24px;margin:0;white-space:pre-wrap}
 .tuki-panel.dock .chat-msg.assistant p{max-width:100%;color:var(--ink)}
 .tuki-panel.dock .chat-msg.user{align-items:flex-end}
-.tuki-panel.dock .chat-msg.user p{max-width:80%;background:color-mix(in srgb,var(--celeste) 14%,var(--paper2));border:1px solid color-mix(in srgb,var(--celeste) 22%,var(--line));border-radius:16px 16px 4px 16px;padding:10px 14px;color:var(--ink)}
+.tuki-panel.dock .chat-msg.user p{max-width:70.2%;background:var(--dsh-bubble,color-mix(in srgb,var(--celeste) 12%,var(--paper2)));border:1px solid color-mix(in srgb,var(--celeste) 20%,var(--line));border-radius:16px;padding:10px 14px;color:var(--ink)}
 .tuki-panel.dock .chat-msg .email-card{max-width:80%}
 .tuki-panel.dock .tuki-body>.login-error{margin:0 0 10px;font-size:10px}
 .tuki-panel.dock .tuki-actions,.tuki-panel.dock .private{display:none}
-.tuki-panel.dock .dsh-composer{flex:none;margin:0;padding:10px 22px 14px;border-top:1px solid var(--line);background:var(--paper2)}
-.tuki-panel.dock .dsh-tools{margin-bottom:4px}
-.tuki-panel.dock .dsh-inputrow input{font-size:14px;padding:8px 0}
+.tuki-panel.dock .dsh-composer{flex:none;margin:0 16px 14px;padding:8px 12px 6px;border:1px solid var(--line);border-radius:16px;background:var(--paper2);box-shadow:0 8px 24px rgb(11 18 32 / .08)}
+.tuki-panel.dock .dsh-tools{margin:2px 0 0;justify-content:flex-end}
+.tuki-panel.dock .dsh-inputrow{margin:0;padding:4px 2px 0}.tuki-panel.dock .dsh-inputrow input{font-size:14px;padding:4px 0}
 .tuki-panel.dock .dsh-inputrow button{width:32px;height:32px}
 .tuki-panel.dock .chat-typing{font-size:18px;letter-spacing:.2em;color:var(--celeste)}
-.tuki-panel.inline .chat-msg{border:0;background:transparent;padding:0;margin:0 0 22px;font-size:14px}
+.tuki-panel.inline .chat-msg{border:0;background:transparent;padding:0;margin:0 0 16px;font-size:14px}
 .tuki-panel.inline .chat-msg b{display:none}
-.tuki-panel.inline .chat-msg p{font-size:14px;line-height:1.65;margin:0;white-space:pre-wrap}
+.tuki-panel.inline .chat-msg p{font-size:14px;line-height:24px;margin:0;white-space:pre-wrap}
 .tuki-panel.inline .chat-msg.user{align-items:flex-end}
-.tuki-panel.inline .chat-msg.user p{max-width:80%;background:color-mix(in srgb,var(--celeste) 14%,var(--paper2));border:1px solid color-mix(in srgb,var(--celeste) 22%,var(--line));border-radius:16px 16px 4px 16px;padding:10px 14px}
+.tuki-panel.inline .chat-msg.user p{max-width:70.2%;background:color-mix(in srgb,var(--celeste) 14%,var(--paper2));border:1px solid color-mix(in srgb,var(--celeste) 22%,var(--line));border-radius:16px 16px 4px 16px;padding:10px 14px}
 .tuki-panel.inline .tuki-body{padding:14px 18px}
