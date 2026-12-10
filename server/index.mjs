@@ -88,7 +88,9 @@ function cookies(req) {
 
 function currentSession(req) {
   const sid = cookies(req).muta_session;
-  return sid ? sessions.get(sid) : null;
+  if (!sid) return null;
+  if (!sessions.has(sid)) loadSessions();
+  return sessions.get(sid) || null;
 }
 function loadSessions() {
   try {

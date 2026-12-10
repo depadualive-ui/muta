@@ -256,3 +256,16 @@ Si Calendar aparece **sin permiso**:
 - El access token se renueva con el refresh token.
 - Si Gmail devuelve error, Tuki muestra el error y pide reconectar.
 - Los tokens no se cifran; el archivo es local y no se sincroniza.
+
+
+## Recarga de sesión
+
+El servidor comprueba `~/.muta/google-sessions.json` si la cookie no está en memoria.
+Así una sesión vinculada por otra instancia se reconoce sin reiniciar el sidecar.
+
+Verificado el 2026-12-10:
+
+- `google-sessions.json` con `depadua.live@gmail.com`.
+- `/api/auth/google/me` → 200.
+- `/api/tuki/connections` → Gmail y Calendar conectados.
+- Último correo y agenda → 200.
