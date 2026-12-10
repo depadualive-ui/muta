@@ -798,13 +798,13 @@ const server = http.createServer(async (req, res) => {
         let mailContext = '';
         let calendar = '';
         let mail = [];
-        if (session && input.useGmail) {
+        if (session && (input.useGmail || input.agent !== 'mut')) {
           try {
             mail = await gmailMessages(session);
             mailContext = mail.slice(0, 6).map(item => `- De: ${item.from} | Asunto: ${item.subject} | ${item.snippet}`).join('\n');
           } catch { /* Gmail opcional */ }
         }
-        if (session && input.useCalendar) {
+        if (session && (input.useCalendar || input.agent !== 'mut')) {
           try { calendar = calendarContext(await calendarEvents(session)); } catch { /* Calendar opcional */ }
         }
         if (session && input.useCalendar) {
@@ -817,6 +817,10 @@ const server = http.createServer(async (req, res) => {
           }
         }
         const last = String(input.messages?.at?.(-1)?.content || '').toLowerCase();
+        if (mail.length && /(último|ultimo|last).*(correo|email|mensaje)|correo.*(último|ultimo)/i.test(last)) {
+          const item = mail[0];
+          return json(res, 200, { reply: `El último correo es “${item.subject}”, de ${item.from}.\n\n${item.snippet}`, gmailContext: true });
+        }
         if (session && input.useCalendar && /(calendario|agenda)/i.test(last)) {
           if (calendar) return json(res, 200, { reply: `Agenda:\n${calendar}`, calendarContext: true });
           return json(res, 200, { reply: 'No puedo acceder al calendario. Vuelve a autorizar Google con el permiso de calendario.' });
