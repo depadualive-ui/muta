@@ -181,6 +181,7 @@ function load() {
 export default function App() {
   const [state, setState] = useState(load);
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
+  const [googleProfile, setGoogleProfile] = useState<GoogleUser | null>(null);
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('muta-v2-lang') === 'en' ? 'en' : 'es'));
   const [railCollapsed, setRailCollapsed] = useState(() => localStorage.getItem('muta-v2-rail') === 'closed');
   const [contextCollapsed, setContextCollapsed] = useState(() => localStorage.getItem('muta-v2-context') === 'closed');
@@ -202,7 +203,12 @@ export default function App() {
   const [toast, setToast] = useState('');
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
-  useEffect(() => { fetch('/api/auth/google/me').then(response => response.ok ? response.json() : null).then(data => { if (data?.user) setGoogleUser(data.user); }).catch(() => {}); }, []);
+  useEffect(() => {
+    fetch('/api/auth/google/me').then(response => response.ok ? response.json() : null).then(data => {
+      if (!data?.user) return;
+      if (user) setGoogleProfile(data.user); else setGoogleUser(data.user);
+    }).catch(() => {});
+  }, [user?.id]);
   useEffect(() => { localStorage.setItem('muta-v2-rail', railCollapsed ? 'closed' : 'open'); localStorage.setItem('muta-v2-context', contextCollapsed ? 'closed' : 'open'); }, [railCollapsed, contextCollapsed]);
   useEffect(() => { localStorage.setItem('muta-v2-lang', lang); localStorage.setItem('muta-v2-theme', theme); document.documentElement.lang = lang; document.documentElement.dataset.theme = theme; }, [lang, theme]);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3500); return () => clearTimeout(t); }, [toast]);
@@ -332,10 +338,10 @@ export default function App() {
     setSelectedId('');
   }
 
-  if (googleUser) return <PersonalDesk lang={lang} user={googleUser} onLogout={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
+  if (!user && googleUser) return <PersonalDesk lang={lang} user={googleUser} onLogout={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
 
   if (!user) {
-    return <Login lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
+    return <Login lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setGoogleUser(null); setGoogleProfile(null); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
   }
   if (!onboarded) {
     return <DeskSetup lang={lang} user={user} onDone={(config) => { localStorage.setItem(`muta-v2-desk-${user.id}`, JSON.stringify(config)); void fetch('/api/desk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id, start: config.start, end: config.end }) }).catch(() => {}); setDesk(config); setOnboarded(true); setDeptId(user.deptId); setSelectedId(''); setPage('dept'); setIntro(true); }} />;
@@ -358,7 +364,7 @@ export default function App() {
         <header className="top">
           <div className="top-tools"><button onClick={() => setRailCollapsed(value => !value)} title="Mostrar u ocultar panel izquierdo">☰</button><button onClick={() => setContextCollapsed(value => !value)} title="Mostrar u ocultar panel derecho">▥</button></div>
           <span>Muta <b>/</b> {page === 'home' ? 'Mapa de agentes' : `${dept.name} · Mut`}</span>
-          <span>{page === 'home' ? 'Aurora Suministros · demo' : `${dept.approver} · ${dept.name}`}</span>
+          {googleProfile ? <span className="google-link"><b>Google vinculado</b><small>{googleProfile.email}</small><button onClick={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleProfile(null); }}>Desvincular</button></span> : <button className="google-link" onClick={() => window.location.assign('/api/auth/google/start')}>Vincular Google</button>}
         </header>
 
         {page === 'home' ? (
@@ -406,7 +412,7 @@ export default function App() {
           {sleeping && <button onClick={() => { setSleeping(false); setTuki(true); }}>Volver por la mañana</button>}
         </div>
       )}
-      {tuki && <TukiOverlay lang={lang} user={user} dock briefing={briefing} initialAgent={chatAgent} allowMut department={user.deptId} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
+      {tuki && <TukiOverlay lang={lang} user={user} dock briefing={briefing} initialAgent={chatAgent} allowMut department={user.deptId} useGmail={Boolean(googleProfile)} useCalendar={Boolean(googleProfile)} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
       {intro && <TukiIntro lang={lang} user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident lang={lang} onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {toast && <div className="toast">{toast}</div>}

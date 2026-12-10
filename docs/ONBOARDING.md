@@ -206,3 +206,15 @@ Mientras la app está abierta, comprueba cada 30 segundos:
 - si hay briefing pendiente, Tuki lo muestra al volver.
 
 El planificador vive en el cliente. Para que funcione con la app cerrada hay que moverlo al sidecar de Tauri.
+
+
+## Vinculación de Google opt-in
+
+La cuenta de empresa puede seguir siendo Mut y, opcionalmente, vincular un Google personal para Tuki.
+
+- Botón **Vincular Google** en la cabecera.
+- Usa OAuth con los mismos scopes que la cuenta personal.
+- Tuki recibe Gmail/Calendar solo si el usuario vincula.
+- Mut no recibe Gmail.
+- **Desvincular** borra la sesión de Google, no la cuenta de empresa.
+- La vinculación es una decisión explícita del usuario.
