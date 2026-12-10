@@ -802,6 +802,16 @@ const server = http.createServer(async (req, res) => {
         return res.end();
       }
     }
+    if (url.pathname === '/api/auth/google/restore' && req.method === 'POST') {
+      const existing = currentSession(req);
+      if (existing) return json(res, 200, { user: existing.user });
+      loadSessions();
+      const entries = [...sessions.entries()].filter(([, session]) => session?.tokens && session?.user);
+      if (!entries.length) return json(res, 401, { error: 'No hay sesión guardada.' });
+      const [sid, session] = entries[entries.length - 1];
+      res.writeHead(200, { 'Set-Cookie': `muta_session=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ user: session.user, restored: true }));
+    }
     if (url.pathname === '/api/auth/google/me') {
       const session = currentSession(req);
       return session ? json(res, 200, { user: session.user }) : json(res, 401, { error: 'No session' });

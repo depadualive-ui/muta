@@ -204,7 +204,7 @@ export default function App() {
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
   useEffect(() => {
-    fetch('/api/auth/google/me').then(response => response.ok ? response.json() : null).then(data => {
+    fetch('/api/auth/google/me').then(response => response.ok ? response.json() : response.status === 401 ? fetch('/api/auth/google/restore', { method: 'POST' }).then(restore => restore.ok ? restore.json() : null) : null).then(data => {
       if (!data?.user) return;
       if (user) setGoogleProfile(data.user); else setGoogleUser(data.user);
     }).catch(() => {});

@@ -269,3 +269,11 @@ Verificado el 2026-12-10:
 - `/api/auth/google/me` → 200.
 - `/api/tuki/connections` → Gmail y Calendar conectados.
 - Último correo y agenda → 200.
+
+
+## Restauración en la app instalada
+
+El WebView de Tauri no comparte cookies con el navegador.
+Al abrir, si `/api/auth/google/me` devuelve 401, la app llama a
+`POST /api/auth/google/restore`, adopta la última sesión guardada y fija la cookie.
+Es local y explícito; no sube nada a la nube.
