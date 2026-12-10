@@ -1,0 +1,21 @@
+{
+  "name": "mut-assignments",
+  "version": "1.0.0",
+  "description": "Herramientas Mut para consultar y actualizar asignaciones con auditoría.",
+  "permissions": {
+    "tools": {
+      "list_assignments": "allow",
+      "get_assignment": "allow",
+      "add_note": "prompt",
+      "escalate": "prompt"
+    }
+  },
+  "mcpServers": {
+    "assignments": {
+      "command": "node",
+      "args": ["server.mjs"],
+      "cwd": ".",
+      "memoryMb": 128
+    }
+  }
+}

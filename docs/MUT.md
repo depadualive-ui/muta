@@ -57,3 +57,19 @@ Cambiar estado:
 - No hay UI de auditoría todavía.
 - El frontend sigue usando `localStorage` como vista inmediata.
 - No hay herramientas reales por departamento.
+
+
+## Herramientas MCP de Mut
+
+Plugin `mut-assignments`:
+
+- `list_assignments` — lista por departamento.
+- `get_assignment` — consulta una asignación.
+- `add_note` — añade nota auditada.
+- `escalate` — pasa a espera humana.
+
+Se ejecutan desde **Plugins y MCP**, con aprobación de un solo uso.
+
+## Fase 2: límite actual
+
+Las herramientas trabajan sobre asignaciones locales. Para ERP, nómina, pedidos o ticketing hace falta el conector y sus credenciales. No se simulan.
