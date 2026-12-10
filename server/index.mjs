@@ -849,6 +849,14 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/plugins') {
       return json(res, 200, { plugins: discoverPlugins().map(({ mcpServers, ...plugin }) => ({ ...plugin, mcpServers: Object.keys(mcpServers) })) });
     }
+    if (url.pathname === '/api/tuki/connections') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'No session' });
+      let calendar = true;
+      let calendarError = '';
+      try { await calendarEvents(session); } catch (error) { calendar = false; calendarError = error.message; }
+      return json(res, 200, { google: session.user.email, gmail: true, calendar, calendarError });
+    }
     if (url.pathname === '/api/tuki/calendar') {
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'No session' });

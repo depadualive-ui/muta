@@ -428,10 +428,12 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   const [commitments, setCommitments] = useState<Commitment[]>([]);
   const [review, setReview] = useState<{ title: string; lines: string[] } | null>(null);
   const [conflictWarning, setConflictWarning] = useState('');
+  const [connections, setConnections] = useState<{ google: string; gmail: boolean; calendar: boolean; calendarError?: string } | null>(null);
   const [notifications, setNotifications] = useState<string>(() => typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
   useEffect(() => { if (chatOpen) setTimeout(() => document.querySelector('.inline-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }, [chatOpen]);
   useEffect(() => { fetch('/api/tuki/briefing').then(response => response.ok ? response.json() : null).then(data => { if (data?.lines) setBriefing(data.lines); }).catch(() => {}); }, []);
-  useEffect(() => { fetch('/api/tuki/commitments').then(response => response.ok ? response.json() : null).then(data => { if (data?.commitments) setCommitments(data.commitments); }).catch(() => {}); }, []);  useEffect(() => {
+  useEffect(() => { fetch('/api/tuki/commitments').then(response => response.ok ? response.json() : null).then(data => { if (data?.commitments) setCommitments(data.commitments); }).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/tuki/connections').then(response => response.ok ? response.json() : null).then(data => { if (data?.google) setConnections(data); }).catch(() => {}); }, []);  useEffect(() => {
     const check = () => {
       if (new Date().getHours() < 18) return;
       const key = `muta-v2-autoclose-${user.id}-${new Date().toISOString().slice(0, 10)}`;
@@ -537,7 +539,12 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
         <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
         <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={() => setMutNotice(true)}>Hablar con tu Mut</button><button onClick={onLogout}>Desconectar</button></div>
         {status && <p className="fine">{status}</p>}
-        <div className="review-actions"><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Revisión semanal</button><button onClick={() => void loadReview('meeting-prep')}>Preparación de reuniones</button><button onClick={() => void loadReview('calendar')}>Agenda de hoy</button>{notifications !== 'granted' && <button onClick={() => void enableNotifications()}>Activar avisos</button>}</div>
+        <div className="tuki-functions">
+          <section><h4>Correo</h4><div><button onClick={() => document.querySelector('.personal-briefing')?.scrollIntoView({ behavior: 'smooth' })}>Briefing</button><button onClick={() => setChatOpen(true)}>Último correo</button><button onClick={() => document.querySelector('.mail-groups')?.scrollIntoView({ behavior: 'smooth' })}>Bandeja</button></div></section>
+          <section><h4>Agenda</h4><div><button onClick={() => void loadReview('calendar')}>Hoy</button><button onClick={() => void loadReview('meeting-prep')}>Reuniones</button><button onClick={() => void enableNotifications()}>{notifications === 'granted' ? 'Avisos activos' : 'Activar avisos'}</button></div></section>
+          <section><h4>Seguimiento</h4><div><button onClick={() => document.querySelector('.commitments')?.scrollIntoView({ behavior: 'smooth' })}>Compromisos</button><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Semanal</button></div></section>
+          <section><h4>Conexiones</h4><div className="connection-state">{connections ? <><span>Gmail: conectado</span><span className={connections.calendar ? '' : 'bad'}>Calendar: {connections.calendar ? 'conectado' : 'sin permiso'}</span>{!connections.calendar && <button onClick={() => window.location.assign('/api/auth/google/start')}>Reconectar Google</button>}</> : <span>Google no vinculado</span>}</div></section>
+        </div>
         {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
         {review && <div className="personal-briefing review-box"><b>{review.title}</b>{review.lines.map(line => <span key={line}>{line}</span>)}</div>}
         {briefing.length > 0 && <div className="personal-briefing"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}

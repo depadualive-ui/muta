@@ -220,3 +220,6 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 
 
 .google-link{display:flex;align-items:center;gap:5px;border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:3px 7px;font:8px var(--mono);color:var(--graphite)}.google-link b{font:8px var(--mono);text-transform:uppercase;color:var(--celeste)}.google-link small{font:8px var(--mono);color:var(--graphite)}.google-link button{border:0;background:transparent;color:var(--celeste);font:8px var(--mono);padding:0 0 0 3px}
+
+
+.tuki-functions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:8px 0 12px;max-width:820px}.tuki-functions section{border:1px solid var(--line);background:var(--paper2);padding:7px}.tuki-functions h4{font:8px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--celeste);margin:0 0 5px}.tuki-functions section>div{display:flex;gap:3px;flex-wrap:wrap}.tuki-functions button{border:1px solid var(--line);background:var(--paper);border-radius:99px;padding:3px 6px;font:8px var(--mono);color:var(--graphite)}.connection-state span{display:block;font:8px var(--mono);color:var(--graphite);margin:2px 0}.connection-state .bad{color:#b7791f}.connection-state button{margin-top:4px}@media(max-width:760px){.tuki-functions{grid-template-columns:1fr 1fr}}

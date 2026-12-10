@@ -232,3 +232,18 @@ Hay que volver a autorizar Google para conceder el permiso de calendario.
 - Si hay un conflicto en los próximos 30 minutos, además del banner, lanza una notificación.
 - Solo una vez por evento y día.
 - Si el sistema no soporta notificaciones, el banner sigue funcionando.
+
+
+## Panel agrupado
+
+La cuenta personal agrupa las funciones en cuatro bloques:
+
+- Correo: Briefing, Último correo, Bandeja.
+- Agenda: Hoy, Reuniones, Avisos.
+- Seguimiento: Compromisos, Cierre del día, Semanal.
+- Conexiones: estado de Gmail/Calendar y reconexión.
+
+Si Calendar aparece **sin permiso**:
+
+1. Activar Google Calendar API en el proyecto.
+2. Volver a vincular Google.
