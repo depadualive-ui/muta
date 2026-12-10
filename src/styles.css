@@ -358,3 +358,18 @@ h1{letter-spacing:-.06em}
 .dept-list,.context{background:color-mix(in srgb,var(--paper2) 86%,transparent)}
 .incident-detail{background:transparent}
 .google-link small{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* Bandeja de soporte Mut */
+.support-open{margin-top:6px;color:var(--celeste)}
+.support-scrim{z-index:60;background:rgb(11 18 32 / .34);backdrop-filter:none}
+.support-panel{width:min(1040px,94vw);height:min(82vh,780px);background:var(--paper2);border:0;border-radius:20px;box-shadow:0 40px 100px rgb(17 24 39 / .26);padding:20px 22px;display:flex;flex-direction:column;overflow:hidden}
+.support-panel header{display:flex;justify-content:space-between;gap:18px;align-items:flex-start;border-bottom:1px solid color-mix(in srgb,var(--ink) 7%,transparent);padding-bottom:12px;flex:none}
+.support-panel header h2{font-size:28px;margin:2px 0 3px}
+.support-panel header button{border:0;background:transparent;color:var(--graphite);font:8px var(--mono);text-transform:uppercase;letter-spacing:.08em}
+.support-actions{display:flex;align-items:center;gap:6px;padding:10px 0;flex:none}.support-actions button{border:1px solid var(--line);background:transparent;border-radius:99px;padding:5px 9px;font:8px var(--mono);text-transform:uppercase;color:var(--graphite)}.support-actions .primary{background:var(--ink);border-color:var(--ink);color:var(--paper2)}.support-actions span{margin-left:auto;font:8px var(--mono);text-transform:uppercase;color:var(--graphite)}
+.support-message{font-size:10px;color:var(--celeste);margin:0 0 8px;flex:none}
+.support-layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;min-height:0;flex:1}
+.support-list{overflow:auto;border-right:1px solid color-mix(in srgb,var(--ink) 7%,transparent);padding-right:10px}.support-list button{display:block;width:100%;border:0;border-bottom:1px solid color-mix(in srgb,var(--ink) 6%,transparent);background:transparent;text-align:left;padding:10px 8px;border-radius:6px}.support-list button:hover,.support-list button.active{background:color-mix(in srgb,var(--celeste) 7%,transparent)}.support-list b{display:block;font-size:11px;font-weight:550}.support-list span{display:block;margin-top:3px;font:8px var(--mono);color:var(--graphite)}
+.support-detail{overflow:auto;padding:0 4px 10px}.support-detail h2{font-size:26px;margin:2px 0 4px}.support-detail>p:not(.kicker):not(.fine){font-size:12px;line-height:1.65;color:var(--graphite)}.support-detail h3{margin-top:16px;border-top:1px solid color-mix(in srgb,var(--ink) 7%,transparent);padding-top:10px}.support-detail ol{padding-left:17px;color:var(--graphite);font-size:11px;line-height:1.7}.support-audit p{font-size:9px;line-height:1.5;color:var(--graphite);margin:3px 0}.support-audit b{color:var(--ink);font-weight:500}
+.support-draft-link{display:inline-flex;align-items:center;border:1px solid var(--celeste);color:var(--celeste);border-radius:99px;padding:7px 11px;font-size:9px;text-decoration:none}
+@media(max-width:800px){.support-panel{height:92vh;padding:14px}.support-layout{grid-template-columns:1fr;overflow:auto}.support-list{max-height:180px;border-right:0;border-bottom:1px solid var(--line);padding-right:0}.support-detail{overflow:visible}}

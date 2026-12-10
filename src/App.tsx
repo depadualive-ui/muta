@@ -572,13 +572,100 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   );
 }
 
+
+function SupportPanel({ dept, user, onClose }: { dept: Dept; user: Employee; onClose: () => void }) {
+  const [items, setItems] = useState<any[]>([]);
+  const [selected, setSelected] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const load = async () => {
+    const response = await fetch(`/api/mut/assignments?dept=${dept.id}`);
+    const data = await response.json();
+    if (response.ok) { setItems(data.assignments || []); setSelected((current: any) => data.assignments?.find((item: any) => item.id === current?.id) || data.assignments?.[0] || null); }
+  };
+  useEffect(() => { void load(); }, [dept.id]);
+  const scan = async () => {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/support/scan', { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo escanear.');
+      setMessage(`${data.found || 0} correos leídos · ${data.created || 0} asignaciones creadas`);
+      await load();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo escanear.'); }
+    finally { setBusy(false); }
+  };
+  const decide = async (status: 'approved' | 'rejected') => {
+    if (!selected) return;
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`/api/mut/assignments/${encodeURIComponent(selected.id)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, actor: user.name }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo decidir.');
+      await load();
+      setMessage(status === 'approved' ? 'Aprobada. Ya puedes crear el borrador.' : 'Rechazada y auditada.');
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo decidir.'); }
+    finally { setBusy(false); }
+  };
+  const draft = async () => {
+    if (!selected) return;
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch(`/api/mut/assignments/${encodeURIComponent(selected.id)}/draft`, { method: 'POST' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo crear el borrador.');
+      setMessage('Borrador creado en Gmail. El envío sigue siendo humano.');
+      await load();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo crear el borrador.'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="modal-scrim support-scrim" onClick={onClose}>
+      <section className="support-panel" onClick={event => event.stopPropagation()}>
+        <header>
+          <div><p className="kicker">MUT · SOPORTE</p><h2>{dept.name}</h2><p className="fine">Correos con etiqueta <b>soporte</b> · revisión y decisión humana</p></div>
+          <button onClick={onClose}>Cerrar</button>
+        </header>
+        <div className="support-actions"><button className="primary" onClick={() => void scan()} disabled={busy}>{busy ? 'Trabajando…' : 'Escanear bandeja'}</button><button onClick={() => void load()} disabled={busy}>Actualizar</button><span>{items.length} asignaciones</span></div>
+        {message && <p className="support-message">{message}</p>}
+        {error && <p className="login-error">{error}</p>}
+        <div className="support-layout">
+          <div className="support-list">
+            {items.map(item => <button key={item.id} className={selected?.id === item.id ? 'active' : ''} onClick={() => setSelected(item)}><b>{item.title}</b><span>{item.customer || 'Cliente'} · {item.status}</span></button>)}
+            {!items.length && <p className="fine">Sin asignaciones. Pulsa Escanear bandeja.</p>}
+          </div>
+          <div className="support-detail">
+            {selected ? <>
+              <p className="kicker">{selected.source === 'gmail' ? 'CORREO DE SOPORTE' : 'ASIGNACIÓN'}</p>
+              <h2>{selected.title}</h2>
+              <p className="fine">{selected.customerEmail || selected.customer}</p>
+              <p>{selected.description}</p>
+              <div className="badges"><span className="badge blue">{selected.dept.toUpperCase()} {Math.round((selected.confidence || 0) * 100)} %</span><span className="badge">{selected.status}</span><span className="badge">SLA {selected.slaHours} h</span></div>
+              <h3>Propuesta de Mut</h3><p>{selected.reason || 'Sin motivo registrado.'}</p>
+              <h3>Pasos</h3><ol>{selected.steps?.map((step: string) => <li key={step}>{step}</li>)}</ol>
+              <h3>Auditoría</h3><div className="support-audit">{selected.audit?.map((entry: any, index: number) => <p key={index}><b>{entry.action}</b> · {entry.actor} · {new Date(entry.at).toLocaleString('es-ES')}</p>)}</div>
+              <div className="buttons">
+                {selected.status === 'assigned' && <><button className="primary" onClick={() => void decide('approved')} disabled={busy}>Aprobar</button><button onClick={() => void decide('rejected')} disabled={busy}>Rechazar</button></>}
+                {selected.status === 'approved' && !selected.draftId && <button className="primary" onClick={() => void draft()} disabled={busy}>{busy ? 'Redactando…' : 'Crear borrador en Gmail'}</button>}
+                {selected.draftId && <a className="support-draft-link" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer">Abrir borrador en Gmail</a>}
+              </div>
+            </> : <p className="fine">Selecciona una solicitud.</p>}
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selected, onSelect, onDecide, onHome, onNew }: {
   lang: Lang; dept: Dept; user: Employee; contextOpen?: boolean; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
 }) {
+  const [supportOpen, setSupportOpen] = useState(false);
   return (
     <div className={`dept-view ${contextOpen ? '' : 'context-collapsed'}`}>
       <div className="dept-list">
-        <div className="dept-list-head"><button onClick={onHome}>← Mi Mut</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p><button className="new-inline" onClick={onNew}>+ Nueva incidencia</button></div>
+        <div className="dept-list-head"><button onClick={onHome}>← Mi Mut</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p><button className="new-inline" onClick={onNew}>+ Nueva incidencia</button><button className="new-inline support-open" onClick={() => setSupportOpen(true)}>Bandeja de soporte</button></div>
         {incidents.map(item => (
           <button className="incident-item" data-active={selected?.id === item.id} key={item.id} onClick={() => onSelect(item.id)}>
             <b>{item.title}</b><span>{item.system} · {Math.round(item.confidence * 100)} % · {item.status === 'pending' ? 'pendiente' : item.status}</span>
@@ -629,6 +716,7 @@ function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selec
           </>
         )}
       </aside>
+      {supportOpen && <SupportPanel dept={dept} user={user} onClose={() => setSupportOpen(false)} />}
     </div>
   );
 }

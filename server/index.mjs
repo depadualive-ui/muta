@@ -28,6 +28,8 @@ const mcpApprovals = new Map();
 const PERMISSIONS_FILE = path.join(MUTA_HOME, 'permissions.json');
 const MEMORY_DIR = path.join(MUTA_HOME, 'memory');
 const ASSIGNMENTS_FILE = path.join(MUTA_HOME, 'assignments.json');
+const SUPPORT_QUERY = process.env.SUPPORT_QUERY || 'label:soporte';
+let supportLastScan = null;
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -67,7 +69,7 @@ function makeBriefing(items) {
 
 
 const GOOGLE_FILE = process.env.GOOGLE_OAUTH_FILE || [path.join(ROOT, 'google-oauth.json'), path.join(MUTA_HOME, 'google-oauth.json')].find(file => fs.existsSync(file)) || path.join(MUTA_HOME, 'google-oauth.json');
-const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.readonly'];
+const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose', 'https://www.googleapis.com/auth/calendar.readonly'];
 const states = new Map();
 const sessions = new Map();
 const SESSIONS_FILE = path.join(MUTA_HOME, 'google-sessions.json');
@@ -146,7 +148,7 @@ async function gmailMessages(session, query = 'is:unread', max = 6) {
     const headers = Object.fromEntries((item.payload?.headers || []).map(h => [h.name.toLowerCase(), h.value]));
     const subject = headers.subject || 'Sin asunto';
     const snippet = item.snippet || '';
-    return { id, subject, from: headers.from || '', to: headers.to || '', date: headers.date || '', snippet, ...classifyMail(subject, snippet, headers.from || '') };
+    return { id, threadId: item.threadId || id, subject, from: headers.from || '', to: headers.to || '', date: headers.date || '', snippet, ...classifyMail(subject, snippet, headers.from || '') };
   }));
 }
 
@@ -675,6 +677,58 @@ function audit(assignment, actor, action, note = '') {
   assignment.audit.push({ at: new Date().toISOString(), actor, action, status: assignment.status, note });
 }
 
+function createAssignment(input) {
+  const items = readAssignments();
+  const duplicate = items.find(item => item.sourceThreadId && item.sourceThreadId === input.sourceThreadId) || items.find(item => item.title.toLowerCase() === String(input.title).trim().toLowerCase() && item.dept === input.dept && !['closed', 'rejected'].includes(item.status));
+  if (duplicate) return { assignment: duplicate, duplicate: true };
+  const slaHours = ({ it: 8, rrhh: 24, atc: 4, log: 12 })[input.dept];
+  const assignment = {
+    id: `mut_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+    title: input.title, description: input.description || '', dept: input.dept,
+    system: input.system || 'Manual', procedure: input.procedure || 'pendiente',
+    confidence: input.confidence || 0, reason: input.reason || '', steps: input.steps || [],
+    customer: input.customer || '', customerEmail: input.customerEmail || '',
+    source: input.source || 'manual', sourceThreadId: input.sourceThreadId || '', emailId: input.emailId || '',
+    evidence: input.evidence || [],
+    status: 'assigned', slaHours, dueAt: new Date(Date.now() + slaHours * 3600000).toISOString(),
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), audit: [],
+  };
+  audit(assignment, input.actor || 'Mut.infra', 'assigned', input.source === 'gmail' ? 'Solicitud de soporte recibida' : 'Asignación creada');
+  items.unshift(assignment);
+  writeAssignments(items);
+  return { assignment, duplicate: false };
+}
+
+async function ingestSupport(session) {
+  const messages = await gmailMessages(session, SUPPORT_QUERY, 8);
+  const items = readAssignments();
+  const known = new Set(items.map(item => item.sourceThreadId).filter(Boolean));
+  const created = [];
+  const skipped = [];
+  for (const message of messages.slice(0, 5)) {
+    if (known.has(message.threadId)) { skipped.push(message.threadId); continue; }
+    let result;
+    try { result = await classify(message.subject, message.snippet); } catch { result = null; }
+    if (!result?.department) { skipped.push(message.threadId); continue; }
+    const from = message.from || '';
+    const customerEmail = (from.match(/<([^>]+)>/)?.[1] || from).trim();
+    const customer = from.replace(/<.*?>/g, '').replace(/"/g, '').trim() || customerEmail;
+    const assignment = createAssignment({ title: message.subject, description: message.snippet, dept: result.department, system: 'Gmail · soporte', procedure: result.procedure, confidence: result.confidence, reason: result.reason, steps: result.steps, customer, customerEmail, source: 'gmail', sourceThreadId: message.threadId, emailId: message.id, evidence: [`Correo: ${message.id}`, `Remitente: ${from}`, `Asunto: ${message.subject}`], actor: 'Mut.infra' });
+    if (!assignment.duplicate) created.push(assignment.assignment);
+    known.add(message.threadId);
+  }
+  supportLastScan = { at: new Date().toISOString(), query: SUPPORT_QUERY, found: messages.length, created: created.length, skipped: skipped.length };
+  return supportLastScan;
+}
+
+function supportMime(assignment, body) {
+  const to = assignment.customerEmail || '';
+  const subject = `Re: ${assignment.title}`.replace(/[\r\n]/g, ' ');
+  const raw = [`To: ${to}`, `Subject: ${subject}`, 'Content-Type: text/plain; charset=UTF-8', 'MIME-Version: 1.0', '', body].join('\r\n');
+  return Buffer.from(raw).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -747,22 +801,16 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   try {
     if (url.pathname === '/api/mut/assignments' && req.method === 'GET') {
-      return json(res, 200, { assignments: readAssignments() });
+      const dept = url.searchParams.get('dept');
+      return json(res, 200, { assignments: readAssignments().filter(item => !dept || item.dept === dept) });
     }
     if (url.pathname === '/api/mut/assignments' && req.method === 'POST') {
       const input = await body(req);
       if (!input.title || !input.dept || !['rrhh', 'it', 'atc', 'log'].includes(input.dept)) return json(res, 400, { error: 'Datos de asignación inválidos.' });
-      const items = readAssignments();
-      const duplicate = items.find(item => item.title.toLowerCase() === String(input.title).trim().toLowerCase() && item.dept === input.dept && !['closed', 'rejected'].includes(item.status));
-      if (duplicate) return json(res, 200, { assignment: duplicate, duplicate: true });
-      const slaHours = ({ it: 8, rrhh: 24, atc: 4, log: 12 })[input.dept];
-      const assignment = { id: `mut_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, title: input.title, description: input.description || '', dept: input.dept, system: input.system || 'Manual', procedure: input.procedure || 'pendiente', confidence: input.confidence || 0, reason: input.reason || '', steps: input.steps || [], status: 'assigned', slaHours, dueAt: new Date(Date.now() + slaHours * 3600000).toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), audit: [] };
-      audit(assignment, input.actor || 'Mut.infra', 'assigned', 'Asignación creada');
-      items.unshift(assignment);
-      writeAssignments(items);
-      return json(res, 201, { assignment, duplicate: false });
+      const result = createAssignment({ ...input, source: input.source || 'manual' });
+      return json(res, result.duplicate ? 200 : 201, result);
     }
-    if (url.pathname.startsWith('/api/mut/assignments/') && req.method === 'POST') {
+    if (url.pathname.startsWith('/api/mut/assignments/') && url.pathname.endsWith('/status') && req.method === 'POST') {
       const id = decodeURIComponent(url.pathname.split('/')[4] || '');
       const input = await body(req);
       const items = readAssignments();
@@ -776,6 +824,41 @@ const server = http.createServer(async (req, res) => {
       audit(assignment, input.actor || 'Mut', 'status_changed', `${previous} → ${input.status}`);
       writeAssignments(items);
       return json(res, 200, { assignment });
+    }
+    if (url.pathname === '/api/support/status') {
+      const session = currentSession(req);
+      return json(res, 200, { query: SUPPORT_QUERY, linked: Boolean(session), lastScan: supportLastScan, assignments: readAssignments().filter(item => item.source === 'gmail').length });
+    }
+    if (url.pathname === '/api/support/scan' && req.method === 'POST') {
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'Vincula Google para leer la bandeja de soporte.' });
+      try { return json(res, 200, await ingestSupport(session)); }
+      catch (error) { return json(res, 502, { error: `Soporte Gmail: ${error.message}` }); }
+    }
+    if (url.pathname.match(/^\/api\/mut\/assignments\/[^/]+\/draft$/) && req.method === 'POST') {
+      const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+      const session = currentSession(req);
+      if (!session) return json(res, 401, { error: 'Vincula Google para crear el borrador.' });
+      const items = readAssignments();
+      const assignment = items.find(item => item.id === id);
+      if (!assignment) return json(res, 404, { error: 'Asignación no encontrada.' });
+      if (assignment.status !== 'approved') return json(res, 409, { error: 'La asignación debe estar aprobada.' });
+      const customer = assignment.customer || 'cliente';
+      let body = `Hola ${customer},\n\nHemos recibido tu solicitud y el equipo de ${assignment.dept.toUpperCase()} la está revisando. Te responderemos en breve con la solución concreta.\n\nGracias por tu paciencia.`;
+      try {
+        const generated = await tukiChat([{ role: 'user', content: `Redacta una respuesta breve, profesional y concreta para este cliente. No inventes datos. Asunto: ${assignment.title}. Contexto: ${assignment.description}` }], 'Equipo Muta', '', null, 'Mut.infra');
+        if (generated && generated.length > 40) body = generated;
+      } catch { /* plantilla si Qwen no está */ }
+      const raw = supportMime(assignment, body);
+      const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', { method: 'POST', headers: { Authorization: `Bearer ${session.tokens.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { raw } }) });
+      const draft = await response.json();
+      if (!response.ok) return json(res, response.status === 403 ? 403 : 502, { error: `Gmail draft ${response.status}: ${draft.error?.message || 'sin permiso gmail.compose'}` });
+      assignment.draftId = draft.id;
+      assignment.draftAt = new Date().toISOString();
+      assignment.draftTo = assignment.customerEmail || '';
+      audit(assignment, 'Mut', 'draft_created', `Borrador Gmail ${draft.id}`);
+      writeAssignments(items);
+      return json(res, 201, { assignment, draftId: draft.id, gmailDrafts: 'https://mail.google.com/mail/u/0/#drafts' });
     }
     if (url.pathname === '/api/auth/google/start') {
       try {
