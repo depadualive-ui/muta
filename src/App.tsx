@@ -64,16 +64,31 @@ async function imagePayload(file: File): Promise<{ base64: string; preview: stri
   return { base64: preview.split(',')[1], preview };
 }
 
-async function pdfPayload(file: File): Promise<string> {
+async function pdfPayload(file: File): Promise<{ text: string; images: string[]; preview: string }> {
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const pages = Math.min(pdf.numPages, 5);
-  const chunks = [];
+  const pages = Math.min(pdf.numPages, 3);
+  const chunks: string[] = [];
+  const images: string[] = [];
+  let preview = '';
   for (let pageNumber = 1; pageNumber <= pages; pageNumber++) {
     const page = await pdf.getPage(pageNumber);
     const content = await page.getTextContent();
     chunks.push(content.items.map((item: any) => item.str || '').join(' '));
+    const base = page.getViewport({ scale: 1 });
+    const scale = Math.min(1, 1280 / base.width);
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(viewport.width);
+    canvas.height = Math.round(viewport.height);
+    const context = canvas.getContext('2d');
+    if (context) {
+      await page.render({ canvas, canvasContext: context, viewport }).promise;
+      const data = canvas.toDataURL('image/jpeg', 0.82);
+      images.push(data.split(',')[1]);
+      if (!preview) preview = data;
+    }
   }
-  return chunks.join('\n').slice(0, 8000);
+  return { text: chunks.join('\n').slice(0, 8000), images, preview };
 }
 
 type GoogleUser = { id: string; name: string; email: string; picture?: string; personal: true };
@@ -849,7 +864,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [memoryReady, setMemoryReady] = useState(false);
   const [modelMode, setModelMode] = useState<'text' | 'vision'>('text');
   const [usage, setUsage] = useState<{ model: string; tokens_per_second: number | null; eval_ms: number } | null>(null);
-  const [attachments, setAttachments] = useState<{ name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; preview?: string }[]>([]);
+  const [attachments, setAttachments] = useState<{ name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; images?: string[]; preview?: string }[]>([]);
   const [recording, setRecording] = useState(false);
   const [dictating, setDictating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -873,14 +888,14 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [skill, setSkill] = useState<SkillMeta | null>(null);
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
-    const next: { name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; preview?: string }[] = [];
+    const next: { name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; images?: string[]; preview?: string }[] = [];
     for (const file of Array.from(files).slice(0, 4)) {
       if (file.type.startsWith('image/')) {
         const image = await imagePayload(file);
         next.push({ name: file.name, type: file.type, text: '', kind: 'image', ...image });
       } else if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
-        try { next.push({ name: file.name, type: 'application/pdf', text: await pdfPayload(file), kind: 'pdf' }); }
-        catch { next.push({ name: file.name, type: 'application/pdf', text: '', kind: 'file' }); }
+        try { const pdf = await pdfPayload(file); next.push({ name: file.name, type: 'application/pdf', text: pdf.text, images: pdf.images, preview: pdf.preview, kind: 'pdf' }); }
+        catch (error) { console.error('PDF render failed', error); next.push({ name: file.name, type: 'application/pdf', text: '', kind: 'file' }); }
       } else {
         const readable = file.type.startsWith('text/') || /\.(txt|md|json|csv|log)$/i.test(file.name);
         next.push({ name: file.name, type: file.type || 'archivo', text: readable ? (await file.text()).slice(0, 5000) : '', kind: readable ? 'text' : 'file' });
@@ -933,7 +948,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
     const text = input.trim();
     if ((!text && !attachments.length) || busy) return;
     const attachmentText = attachments.map(item => `[Archivo: ${item.name}]\n${item.text || (item.kind === 'image' ? '(imagen adjunta para visión)' : '(solo metadatos; audio o binario sin transcripción)')}`).join('\n\n');
-    const images = attachments.flatMap(item => item.base64 ? [item.base64] : []);
+    const images = attachments.flatMap(item => [...(item.images || []), ...(item.base64 ? [item.base64] : [])]);
     const content = [text, attachmentText].filter(Boolean).join('\n\n');
     const next = [...messages, { role: 'user' as const, content }];
     setMessages(next);

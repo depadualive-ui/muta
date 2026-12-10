@@ -99,11 +99,22 @@ Visión: 58 tok/s
 - El router cambia automáticamente a visión si hay imagen.
 - Los PDF se procesan en el navegador con `pdfjs-dist`.
 - Se extraen hasta 5 páginas y 8.000 caracteres.
-- Un PDF escaneado sin texto no se OCRiza todavía.
+- Un PDF escaneado se renderiza a imagen y lo lee Qwen2.5-VL.
+- Hasta 3 páginas por PDF.
 
 Prueba real:
 
 ```text
 Imagen: 48,1 tok/s · 790 ms
 Modelo: qwen2.5vl:7b
+```
+
+
+Prueba de PDF escaneado:
+
+```text
+preview: sí
+modelo: qwen2.5vl:7b
+49,4 tok/s · 1336 ms
+resultado: factura de Nortena Suministros, total 1.210,00 EUR
 ```

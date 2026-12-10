@@ -158,7 +158,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
       think: false,
       messages: [
         { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}` },
-        ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })).map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 2) } : message),
+        ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })).map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 4) } : message),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
     }),
@@ -638,7 +638,7 @@ function serve(req, res, url) {
   let file = path.join(DIST, decodeURIComponent(url.pathname));
   if (url.pathname === '/' || !path.extname(file)) file = path.join(DIST, 'index.html');
   if (!file.startsWith(DIST) || !fs.existsSync(file)) { res.writeHead(404); res.end('Not found'); return; }
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
   res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
   fs.createReadStream(file).pipe(res);
 }
@@ -776,7 +776,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text', Array.isArray(input.images) ? input.images.filter(image => typeof image === 'string' && image.length > 100).slice(0, 2) : []), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text', Array.isArray(input.images) ? input.images.filter(image => typeof image === 'string' && image.length > 100).slice(0, 4) : []), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }
