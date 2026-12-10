@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { t, type Lang } from './i18n';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
+import * as pdfjsLib from 'pdfjs-dist';
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import './styles.css';
 
 type DeptId = 'rrhh' | 'it' | 'atc' | 'log';
@@ -47,6 +50,30 @@ async function systemNotify(title: string, body: string): Promise<boolean> {
     if (Notification.permission === 'granted') { new Notification(title, { body }); return true; }
   } catch { /* sin permisos */ }
   return false;
+}
+
+async function imagePayload(file: File): Promise<{ base64: string; preview: string }> {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const preview = canvas.toDataURL('image/jpeg', 0.82);
+  return { base64: preview.split(',')[1], preview };
+}
+
+async function pdfPayload(file: File): Promise<string> {
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages = Math.min(pdf.numPages, 5);
+  const chunks = [];
+  for (let pageNumber = 1; pageNumber <= pages; pageNumber++) {
+    const page = await pdf.getPage(pageNumber);
+    const content = await page.getTextContent();
+    chunks.push(content.items.map((item: any) => item.str || '').join(' '));
+  }
+  return chunks.join('\n').slice(0, 8000);
 }
 
 type GoogleUser = { id: string; name: string; email: string; picture?: string; personal: true };
@@ -822,7 +849,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [memoryReady, setMemoryReady] = useState(false);
   const [modelMode, setModelMode] = useState<'text' | 'vision'>('text');
   const [usage, setUsage] = useState<{ model: string; tokens_per_second: number | null; eval_ms: number } | null>(null);
-  const [attachments, setAttachments] = useState<{ name: string; type: string; text: string }[]>([]);
+  const [attachments, setAttachments] = useState<{ name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; preview?: string }[]>([]);
   const [recording, setRecording] = useState(false);
   const [dictating, setDictating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -846,11 +873,18 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [skill, setSkill] = useState<SkillMeta | null>(null);
   async function addFiles(files: FileList | null) {
     if (!files?.length) return;
-    const next: { name: string; type: string; text: string }[] = [];
+    const next: { name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; preview?: string }[] = [];
     for (const file of Array.from(files).slice(0, 4)) {
-      const readable = file.type.startsWith('text/') || /\.(txt|md|json|csv|log)$/i.test(file.name);
-      const text = readable ? (await file.text()).slice(0, 5000) : '';
-      next.push({ name: file.name, type: file.type || 'archivo', text });
+      if (file.type.startsWith('image/')) {
+        const image = await imagePayload(file);
+        next.push({ name: file.name, type: file.type, text: '', kind: 'image', ...image });
+      } else if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) {
+        try { next.push({ name: file.name, type: 'application/pdf', text: await pdfPayload(file), kind: 'pdf' }); }
+        catch { next.push({ name: file.name, type: 'application/pdf', text: '', kind: 'file' }); }
+      } else {
+        const readable = file.type.startsWith('text/') || /\.(txt|md|json|csv|log)$/i.test(file.name);
+        next.push({ name: file.name, type: file.type || 'archivo', text: readable ? (await file.text()).slice(0, 5000) : '', kind: readable ? 'text' : 'file' });
+      }
     }
     setAttachments(previous => [...previous, ...next].slice(0, 4));
   }
@@ -885,7 +919,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onstop = () => {
         const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
-        setAttachments(previous => [...previous, { name: `audio-${Date.now()}.webm`, type: blob.type || 'audio/webm', text: '' }].slice(0, 4));
+        setAttachments(previous => [...previous, { name: `audio-${Date.now()}.webm`, type: blob.type || 'audio/webm', text: '', kind: 'file' as const }].slice(0, 4));
         stream.getTracks().forEach(track => track.stop());
         setRecording(false);
       };
@@ -897,8 +931,9 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
 
   async function send() {
     const text = input.trim();
-    if (!text || busy) return;
-    const attachmentText = attachments.map(item => `[Archivo: ${item.name}]\n${item.text || '(solo metadatos; audio o binario sin transcripción)'}`).join('\n\n');
+    if ((!text && !attachments.length) || busy) return;
+    const attachmentText = attachments.map(item => `[Archivo: ${item.name}]\n${item.text || (item.kind === 'image' ? '(imagen adjunta para visión)' : '(solo metadatos; audio o binario sin transcripción)')}`).join('\n\n');
+    const images = attachments.flatMap(item => item.base64 ? [item.base64] : []);
     const content = [text, attachmentText].filter(Boolean).join('\n\n');
     const next = [...messages, { role: 'user' as const, content }];
     setMessages(next);
@@ -907,7 +942,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail: agent === 'tuki' && useGmail, useCalendar: agent === 'tuki' && useCalendar, task: modelMode, skillId: agent === 'tuki' ? skill?.id || null : null, agent, department }) });
+      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail: agent === 'tuki' && useGmail, useCalendar: agent === 'tuki' && useCalendar, task: images.length ? 'vision' : modelMode, images, skillId: agent === 'tuki' ? skill?.id || null : null, agent, department }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
       setMessages([...next, { role: 'assistant', content: data.reply, email: data.email }]);
@@ -934,10 +969,10 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
         {onSleep && agent === 'tuki' && <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>}
         {skill && <div className="skill-active"><span>Skill: {skill.name}</span><button onClick={() => setSkill(null)}>Quitar</button></div>}
         <div className="dsh-composer">
-          {attachments.length > 0 && <div className="attachment-row">{attachments.map(item => <span key={item.name}>{item.name}<button onClick={() => setAttachments(previous => previous.filter(file => file.name !== item.name))}>×</button></span>)}</div>}
+          {attachments.length > 0 && <div className="attachment-row">{attachments.map(item => <span key={item.name}>{item.preview && <img src={item.preview} alt="" />}{item.name}<button onClick={() => setAttachments(previous => previous.filter(file => file.name !== item.name))}>×</button></span>)}</div>}
           <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><div className="model-picker"><button className={modelMode === 'text' ? 'active' : ''} onClick={() => setModelMode('text')}>Texto</button><button className={modelMode === 'vision' ? 'active' : ''} onClick={() => setModelMode('vision')}>Visión</button></div>{usage && <span className="model-usage">{usage.tokens_per_second ? `${usage.tokens_per_second} tok/s` : 'local'} · {usage.eval_ms} ms</span>}</div>
           <div className="dsh-inputrow"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Send a message or attach a file…' : 'Envía un mensaje o adjunta un archivo…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
-          <input ref={fileRef} type="file" multiple hidden onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} />
+          <input ref={fileRef} type="file" accept="image/*,.pdf,.txt,.md,.json,.csv,.log" multiple hidden onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} />
         </div>
       </aside>
       {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}

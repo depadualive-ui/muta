@@ -145,8 +145,9 @@ function calendarContext(events) {
   return events.slice(0, 8).map(event => `- ${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}`).join('\n');
 }
 
-async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '', task = 'text') {
-  const { model } = await ensureModel(task === 'vision' ? 'vision' : 'text');
+async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '', task = 'text', images = []) {
+  const effectiveTask = images.length ? 'vision' : task;
+  const { model } = await ensureModel(effectiveTask === 'vision' ? 'vision' : 'text');
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -157,7 +158,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
       think: false,
       messages: [
         { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}` },
-        ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })),
+        ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })).map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 2) } : message),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
     }),
@@ -775,7 +776,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text'), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text', Array.isArray(input.images) ? input.images.filter(image => typeof image === 'string' && image.length > 100).slice(0, 2) : []), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }

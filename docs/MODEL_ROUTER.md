@@ -91,3 +91,19 @@ Prueba real:
 Texto: 42,6 tok/s · 282 ms
 Visión: 58 tok/s
 ```
+
+
+## Imágenes y PDF
+
+- Las imágenes se redimensionan a 1280 px y se envían a Qwen2.5-VL.
+- El router cambia automáticamente a visión si hay imagen.
+- Los PDF se procesan en el navegador con `pdfjs-dist`.
+- Se extraen hasta 5 páginas y 8.000 caracteres.
+- Un PDF escaneado sin texto no se OCRiza todavía.
+
+Prueba real:
+
+```text
+Imagen: 48,1 tok/s · 790 ms
+Modelo: qwen2.5vl:7b
+```
