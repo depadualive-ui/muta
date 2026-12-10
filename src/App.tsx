@@ -293,6 +293,8 @@ export default function App() {
       incidents: prev.incidents.map(item => item.id === id ? { ...item, status } : item),
       audits: [`${new Date().toLocaleString('es-ES')} · ${DEPTS.find(d => d.id === deptId)?.approver} · ${status === 'approved' ? 'Aprobado' : 'Rechazado'} · ${prev.incidents.find(i => i.id === id)?.title}`, ...prev.audits],
     }));
+    const serverId = localStorage.getItem(`muta-v2-mut-${id}`);
+    if (serverId) void fetch(`/api/mut/assignments/${encodeURIComponent(serverId)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: status === 'approved' ? 'approved' : 'rejected', actor: DEPTS.find(d => d.id === deptId)?.approver || 'Humano' }) }).catch(() => {});
     setToast(status === 'approved' ? 'Aprobado. Mut ejecutará con el permiso de IT.' : 'Rechazado. Queda registrado.');
   }
 
@@ -309,6 +311,7 @@ export default function App() {
     const c = remote ? { dept: remote.department, confidence: remote.confidence, procedure: remote.procedure, procedureVersion: remote.model || 'qwen9b', reason: remote.reason, steps: remote.steps, alternative: undefined } : classify(title, description);
     const incident: Incident = { id: `inc_${Date.now()}`, title, description, system: 'Manual', ...c, evidence: ['Entrada manual', 'Sin evidencia de sistema todavía'], proposal: c.dept ? 'Revisar la incidencia y confirmar el procedimiento antes de actuar.' : 'Pedir más datos antes de enrutar.', status: 'pending', sla: '—', createdAt: Date.now() };
     setState(prev => ({ ...prev, incidents: [incident, ...prev.incidents], audits: [`${new Date().toLocaleString('es-ES')} · Mut.infra · Incidencia recibida · ${title}`, ...prev.audits] }));
+    if (c.dept) void fetch('/api/mut/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description, dept: c.dept, system: incident.system, procedure: c.procedure, confidence: c.confidence, reason: c.reason, steps: c.steps, actor: 'Mut.infra' }) }).then(response => response.ok ? response.json() : null).then(data => { if (data?.assignment?.id) localStorage.setItem(`muta-v2-mut-${incident.id}`, data.assignment.id); }).catch(() => {});
     setNewOpen(false);
     setToast(c.dept ? `Enrutada a ${DEPTS.find(d => d.id === c.dept)?.name} con confianza ${Math.round(c.confidence * 100)} %.` : 'Sin clasificar. Necesita revisión humana.');
     if (c.dept === user?.deptId) { setDeptId(c.dept); setSelectedId(incident.id); setPage('dept'); }

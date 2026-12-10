@@ -27,6 +27,7 @@ const PROJECT_PLUGINS = path.join(ROOT, 'plugins');
 const mcpApprovals = new Map();
 const PERMISSIONS_FILE = path.join(MUTA_HOME, 'permissions.json');
 const MEMORY_DIR = path.join(MUTA_HOME, 'memory');
+const ASSIGNMENTS_FILE = path.join(MUTA_HOME, 'assignments.json');
 
 function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -575,6 +576,32 @@ function usageOf(model, data) {
   return { model, tokens, eval_ms: Math.round(seconds * 1000), tokens_per_second: seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : null, load_ms: Math.round(Number(data.load_duration || 0) / 1e6), at: new Date().toISOString() };
 }
 
+const ASSIGNMENT_STATUSES = ['received', 'classified', 'assigned', 'in_progress', 'waiting', 'approved', 'rejected', 'closed'];
+const TRANSITIONS = {
+  received: ['classified', 'closed'],
+  classified: ['assigned', 'closed'],
+  assigned: ['in_progress', 'waiting', 'approved', 'rejected', 'closed'],
+  in_progress: ['waiting', 'approved', 'rejected', 'closed'],
+  waiting: ['in_progress', 'approved', 'rejected', 'closed'],
+  approved: ['closed'],
+  rejected: ['closed'],
+  closed: [],
+};
+
+function readAssignments() {
+  try { const data = JSON.parse(fs.readFileSync(ASSIGNMENTS_FILE, 'utf8')); return Array.isArray(data) ? data : []; } catch { return []; }
+}
+
+function writeAssignments(items) {
+  fs.mkdirSync(MUTA_HOME, { recursive: true });
+  fs.writeFileSync(ASSIGNMENTS_FILE, JSON.stringify(items, null, 2));
+}
+
+function audit(assignment, actor, action, note = '') {
+  assignment.audit ||= [];
+  assignment.audit.push({ at: new Date().toISOString(), actor, action, status: assignment.status, note });
+}
+
 async function body(req) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -646,6 +673,37 @@ function serve(req, res, url) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   try {
+    if (url.pathname === '/api/mut/assignments' && req.method === 'GET') {
+      return json(res, 200, { assignments: readAssignments() });
+    }
+    if (url.pathname === '/api/mut/assignments' && req.method === 'POST') {
+      const input = await body(req);
+      if (!input.title || !input.dept || !['rrhh', 'it', 'atc', 'log'].includes(input.dept)) return json(res, 400, { error: 'Datos de asignación inválidos.' });
+      const items = readAssignments();
+      const duplicate = items.find(item => item.title.toLowerCase() === String(input.title).trim().toLowerCase() && item.dept === input.dept && !['closed', 'rejected'].includes(item.status));
+      if (duplicate) return json(res, 200, { assignment: duplicate, duplicate: true });
+      const slaHours = ({ it: 8, rrhh: 24, atc: 4, log: 12 })[input.dept];
+      const assignment = { id: `mut_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`, title: input.title, description: input.description || '', dept: input.dept, system: input.system || 'Manual', procedure: input.procedure || 'pendiente', confidence: input.confidence || 0, reason: input.reason || '', steps: input.steps || [], status: 'assigned', slaHours, dueAt: new Date(Date.now() + slaHours * 3600000).toISOString(), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), audit: [] };
+      audit(assignment, input.actor || 'Mut.infra', 'assigned', 'Asignación creada');
+      items.unshift(assignment);
+      writeAssignments(items);
+      return json(res, 201, { assignment, duplicate: false });
+    }
+    if (url.pathname.startsWith('/api/mut/assignments/') && req.method === 'POST') {
+      const id = decodeURIComponent(url.pathname.split('/')[4] || '');
+      const input = await body(req);
+      const items = readAssignments();
+      const assignment = items.find(item => item.id === id);
+      if (!assignment) return json(res, 404, { error: 'Asignación no encontrada.' });
+      if (!ASSIGNMENT_STATUSES.includes(input.status)) return json(res, 400, { error: 'Estado inválido.' });
+      if (!TRANSITIONS[assignment.status]?.includes(input.status)) return json(res, 409, { error: `Transición no permitida: ${assignment.status} → ${input.status}` });
+      const previous = assignment.status;
+      assignment.status = input.status;
+      assignment.updatedAt = new Date().toISOString();
+      audit(assignment, input.actor || 'Mut', 'status_changed', `${previous} → ${input.status}`);
+      writeAssignments(items);
+      return json(res, 200, { assignment });
+    }
     if (url.pathname === '/api/auth/google/start') {
       try {
         const config = googleConfig();
