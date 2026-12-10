@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Muta",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "house.substanze.muta2",
   "build": {
     "beforeDevCommand": "pnpm start",
@@ -42,13 +42,21 @@
     ],
     "resources": [
       "runtime/server.cjs",
-      "runtime/dist/assets/index-CaJK3I-u.css",
-      "runtime/dist/assets/index-dtyPn74c.js",
+      "runtime/dist/assets/index-Dc-soe6P.css",
+      "runtime/dist/assets/index-Pf8tTZQ5.js",
+      "runtime/dist/assets/pdf.worker.min-CIqJB0yW.mjs",
       "runtime/dist/fonts/space-grotesk.woff2",
       "runtime/dist/index.html",
       "runtime/dist/mut-face.png",
       "runtime/dist/mut.png",
-      "runtime/dist/tuki.png"
+      "runtime/dist/patron-muta-original.webp",
+      "runtime/dist/pattern-muta-dark.png",
+      "runtime/dist/pattern-muta-light.png",
+      "runtime/dist/tuki.png",
+      "runtime/plugins/mut-assignments/plugin.json",
+      "runtime/plugins/mut-assignments/server.mjs",
+      "runtime/plugins/muta-echo/plugin.json",
+      "runtime/plugins/muta-echo/server.mjs"
     ]
   }
 }

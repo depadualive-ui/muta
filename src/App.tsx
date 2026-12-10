@@ -697,7 +697,7 @@ function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selec
           <h1>{t(lang, 'mut.greeting')}, {user.name}.</h1>
           <p className="lede">Soy Mut.{dept.id}. {t(lang, 'mut.question')}</p>
           <div className="welcome-summary"><b>{t(lang, 'mut.today')}</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · 1 espera tu OK</span></div>
-          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>{t(lang, 'mut.see')}</button><button>{t(lang, 'mut.review')}</button></div>
+          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>{t(lang, 'mut.see')}</button><button onClick={() => setSupportOpen(true)}>Bandeja de soporte</button><button>{t(lang, 'mut.review')}</button></div>
         </div>
       )}
       <aside className="context">
