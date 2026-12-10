@@ -145,8 +145,8 @@ function calendarContext(events) {
   return events.slice(0, 8).map(event => `- ${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}`).join('\n');
 }
 
-async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '') {
-  const { model } = await ensureModel('text');
+async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '', task = 'text') {
+  const { model } = await ensureModel(task === 'vision' ? 'vision' : 'text');
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -775,7 +775,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text'), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }

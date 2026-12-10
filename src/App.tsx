@@ -820,6 +820,8 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [memoryReady, setMemoryReady] = useState(false);
+  const [modelMode, setModelMode] = useState<'text' | 'vision'>('text');
+  const [usage, setUsage] = useState<{ model: string; tokens_per_second: number | null; eval_ms: number } | null>(null);
   const [attachments, setAttachments] = useState<{ name: string; type: string; text: string }[]>([]);
   const [recording, setRecording] = useState(false);
   const [dictating, setDictating] = useState(false);
@@ -905,10 +907,11 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail: agent === 'tuki' && useGmail, useCalendar: agent === 'tuki' && useCalendar, skillId: agent === 'tuki' ? skill?.id || null : null, agent, department }) });
+      const response = await fetch('/api/tuki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next, userName: user.name, useGmail: agent === 'tuki' && useGmail, useCalendar: agent === 'tuki' && useCalendar, task: modelMode, skillId: agent === 'tuki' ? skill?.id || null : null, agent, department }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
       setMessages([...next, { role: 'assistant', content: data.reply, email: data.email }]);
+      if (data.usage) setUsage(data.usage);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Tuki no disponible.');
     } finally {
@@ -932,7 +935,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
         {skill && <div className="skill-active"><span>Skill: {skill.name}</span><button onClick={() => setSkill(null)}>Quitar</button></div>}
         <div className="dsh-composer">
           {attachments.length > 0 && <div className="attachment-row">{attachments.map(item => <span key={item.name}>{item.name}<button onClick={() => setAttachments(previous => previous.filter(file => file.name !== item.name))}>×</button></span>)}</div>}
-          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><span className="dsh-model">Qwen 9B · local</span></div>
+          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><div className="model-picker"><button className={modelMode === 'text' ? 'active' : ''} onClick={() => setModelMode('text')}>Texto</button><button className={modelMode === 'vision' ? 'active' : ''} onClick={() => setModelMode('vision')}>Visión</button></div>{usage && <span className="model-usage">{usage.tokens_per_second ? `${usage.tokens_per_second} tok/s` : 'local'} · {usage.eval_ms} ms</span>}</div>
           <div className="dsh-inputrow"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Send a message or attach a file…' : 'Envía un mensaje o adjunta un archivo…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
           <input ref={fileRef} type="file" multiple hidden onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} />
         </div>

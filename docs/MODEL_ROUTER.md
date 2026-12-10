@@ -73,3 +73,21 @@ carga: 3,2 s
 - Contexto 4k.
 - La carga inicial tarda varios segundos.
 - El router descarga el modelo anterior, pero no fuerza la carga del nuevo hasta la llamada.
+
+
+## UI
+
+El composer de Tuki tiene selector **Texto / Visión**.
+
+- Elige el modelo por conversación.
+- Tras cada respuesta muestra tokens/s y ms.
+- Texto: Qwen 9B.
+- Visión: Qwen2.5-VL.
+- El router descarga el modelo anterior.
+
+Prueba real:
+
+```text
+Texto: 42,6 tok/s · 282 ms
+Visión: 58 tok/s
+```
