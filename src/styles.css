@@ -252,3 +252,5 @@ h1{font-size:clamp(36px,4.5vw,54px);line-height:.98;letter-spacing:-.055em;font-
 .tuki-panel.inline .chat-msg.user{align-items:flex-end}
 .tuki-panel.inline .chat-msg.user p{max-width:70.2%;background:color-mix(in srgb,var(--celeste) 14%,var(--paper2));border:1px solid color-mix(in srgb,var(--celeste) 22%,var(--line));border-radius:16px 16px 4px 16px;padding:10px 14px}
 .tuki-panel.inline .tuki-body{padding:14px 18px}
+
+.tool-trace{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}.tool-trace span{font:8px var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--celeste);border:1px solid color-mix(in srgb,var(--celeste) 30%,var(--line));border-radius:99px;padding:2px 6px}.tool-trace .bad{color:#b42318;border-color:#b42318}
