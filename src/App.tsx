@@ -978,6 +978,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
       if (!response.ok) throw new Error(data.error || 'Tuki no disponible.');
       setMessages([...next, { role: 'assistant', content: data.reply, email: data.email }]);
       if (data.usage) setUsage(data.usage);
+      if (data.gmailError) setError(`Gmail: ${data.gmailError}. Reconecta Google para renovar el acceso.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Tuki no disponible.');
     } finally {

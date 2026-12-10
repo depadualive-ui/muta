@@ -70,6 +70,7 @@ const GOOGLE_FILE = process.env.GOOGLE_OAUTH_FILE || [path.join(ROOT, 'google-oa
 const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.readonly'];
 const states = new Map();
 const sessions = new Map();
+const SESSIONS_FILE = path.join(MUTA_HOME, 'google-sessions.json');
 
 function googleConfig() {
   const raw = JSON.parse(fs.readFileSync(GOOGLE_FILE, 'utf8'));
@@ -89,6 +90,37 @@ function currentSession(req) {
   const sid = cookies(req).muta_session;
   return sid ? sessions.get(sid) : null;
 }
+function loadSessions() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
+    for (const [sid, session] of Object.entries(data)) if (session?.tokens && session?.user) sessions.set(sid, session);
+  } catch { /* sin sesiones guardadas */ }
+}
+
+function saveSessions() {
+  try {
+    fs.mkdirSync(MUTA_HOME, { recursive: true });
+    fs.writeFileSync(SESSIONS_FILE, JSON.stringify(Object.fromEntries(sessions), null, 2), { mode: 0o600 });
+  } catch { /* no bloquear el chat por disco */ }
+}
+
+async function refreshSession(session) {
+  if (!session?.tokens?.refresh_token) return;
+  if (session.tokens.expires_at && Date.now() < session.tokens.expires_at - 60000) return;
+  const config = googleConfig();
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, refresh_token: session.tokens.refresh_token, grant_type: 'refresh_token' }),
+  });
+  const tokens = await response.json();
+  if (!response.ok) throw new Error(`Google token ${response.status}: ${tokens.error_description || tokens.error || 'no se pudo renovar'}`);
+  session.tokens = { ...session.tokens, ...tokens, refresh_token: tokens.refresh_token || session.tokens.refresh_token, expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000 };
+  saveSessions();
+}
+
+loadSessions();
+
 
 function decodeIdToken(token) {
   const payload = token.split('.')[1];
@@ -96,6 +128,7 @@ function decodeIdToken(token) {
 }
 
 async function gmailMessages(session, query = 'is:unread', max = 6) {
+  await refreshSession(session);
   const listResponse = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${max}&q=${encodeURIComponent(query)}`, {
     headers: { Authorization: `Bearer ${session.tokens.access_token}` },
   });
@@ -186,6 +219,7 @@ function plainEmail(payload) {
 }
 
 async function gmailMessage(session, id) {
+  await refreshSession(session);
   const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
     headers: { Authorization: `Bearer ${session.tokens.access_token}` },
   });
@@ -511,6 +545,7 @@ function meetingLines(mail) {
 }
 
 async function calendarEvents(session) {
+  await refreshSession(session);
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
@@ -755,7 +790,9 @@ const server = http.createServer(async (req, res) => {
         if (!response.ok || !tokens.id_token) throw new Error(tokens.error_description || 'Sin id_token');
         const profile = decodeIdToken(tokens.id_token);
         const sid = b64url(crypto.randomBytes(32));
-        sessions.set(sid, { tokens, user: { id: `google:${profile.sub}`, name: profile.name || profile.email, email: profile.email, picture: profile.picture || '', personal: true } });
+        const session = { tokens: { ...tokens, expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000 }, user: { id: `google:${profile.sub}`, name: profile.name || profile.email, email: profile.email, picture: profile.picture || '', personal: true } };
+        sessions.set(sid, session);
+        saveSessions();
         res.writeHead(302, { 'Set-Cookie': `muta_session=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, Location: '/?google=ok' });
         return res.end();
       } catch {
@@ -769,7 +806,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/auth/google/logout' && req.method === 'POST') {
       const sid = cookies(req).muta_session;
-      if (sid) sessions.delete(sid);
+      if (sid) { sessions.delete(sid); saveSessions(); }
       res.writeHead(200, { 'Set-Cookie': 'muta_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ ok: true }));
     }
@@ -798,11 +835,12 @@ const server = http.createServer(async (req, res) => {
         let mailContext = '';
         let calendar = '';
         let mail = [];
+        let gmailError = '';
         if (session && (input.useGmail || input.agent !== 'mut')) {
           try {
             mail = await gmailMessages(session, 'in:inbox', 8);
             mailContext = mail.slice(0, 6).map(item => `- De: ${item.from} | Asunto: ${item.subject} | ${item.snippet}`).join('\n');
-          } catch { /* Gmail opcional */ }
+          } catch (error) { gmailError = error.message; }
         }
         if (session && (input.useCalendar || input.agent !== 'mut')) {
           try { calendar = calendarContext(await calendarEvents(session)); } catch { /* Calendar opcional */ }
@@ -838,7 +876,7 @@ const server = http.createServer(async (req, res) => {
         }
         if (input.agent === 'mut' && !input.department) return json(res, 400, { error: 'Mut necesita departamento.' });
         const skill = input.skillId ? discoverSkills().find(item => item.id === input.skillId) : null;
-        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text', Array.isArray(input.images) ? input.images.filter(image => typeof image === 'string' && image.length > 100).slice(0, 4) : []), usage: lastRun, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
+        return json(res, 200, { reply: await tukiChat(input.messages, input.userName, mailContext, skill, input.agent === 'mut' ? `Mut.${input.department}` : 'Tuki', calendar, input.task === 'vision' ? 'vision' : 'text', Array.isArray(input.images) ? input.images.filter(image => typeof image === 'string' && image.length > 100).slice(0, 4) : []), usage: lastRun, gmailError: gmailError || undefined, gmailContext: Boolean(mailContext), calendarContext: Boolean(calendar), skill: skill?.id || null });
       }
       catch (error) { return json(res, 503, { error: `Tuki no disponible: ${error.message}` }); }
     }

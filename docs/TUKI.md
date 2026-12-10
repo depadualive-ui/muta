@@ -247,3 +247,12 @@ Si Calendar aparece **sin permiso**:
 
 1. Activar Google Calendar API en el proyecto.
 2. Volver a vincular Google.
+
+
+## Sesión de Google persistente
+
+- La sesión se guarda en `~/.muta/google-sessions.json` con permisos locales.
+- Sobrevive al reinicio del sidecar.
+- El access token se renueva con el refresh token.
+- Si Gmail devuelve error, Tuki muestra el error y pide reconectar.
+- Los tokens no se cifran; el archivo es local y no se sincroniza.
