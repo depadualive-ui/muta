@@ -800,7 +800,7 @@ const server = http.createServer(async (req, res) => {
         let mail = [];
         if (session && (input.useGmail || input.agent !== 'mut')) {
           try {
-            mail = await gmailMessages(session);
+            mail = await gmailMessages(session, 'in:inbox', 8);
             mailContext = mail.slice(0, 6).map(item => `- De: ${item.from} | Asunto: ${item.subject} | ${item.snippet}`).join('\n');
           } catch { /* Gmail opcional */ }
         }
