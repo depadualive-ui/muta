@@ -879,6 +879,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [error, setError] = useState('');
   const [memoryReady, setMemoryReady] = useState(false);
   const [modelMode, setModelMode] = useState<'text' | 'vision'>('text');
+  const threadRef = useRef<HTMLDivElement>(null);
   const [usage, setUsage] = useState<{ model: string; tokens_per_second: number | null; eval_ms: number } | null>(null);
   const [attachments, setAttachments] = useState<{ name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; images?: string[]; preview?: string }[]>([]);
   const [recording, setRecording] = useState(false);
@@ -960,6 +961,11 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
     } catch { setError('No se pudo acceder al micrófono.'); }
   }
 
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [messages, busy]);
+
   async function send() {
     const text = input.trim();
     if ((!text && !attachments.length) || busy) return;
@@ -991,7 +997,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
         <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>{agent === 'mut' ? 'Mut' : 'Tuki'}</b><span>{agent === 'mut' ? `Mut.${department}` : (lang === 'en' ? 'Personal assistant' : 'Asistente personal')} · {user.name}</span></div><div className="agent-switch"><button className={agent === 'tuki' ? 'active' : ''} onClick={() => { setAgent('tuki'); setMessages([{ role: 'assistant', content: greeting('tuki') }]); }}>Tuki</button><button className={agent === 'mut' ? 'active' : ''} disabled={!allowMut} onClick={() => { setAgent('mut'); setMessages([{ role: 'assistant', content: greeting('mut') }]); }}>Mut</button></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
-          <div className="chat-thread">
+          <div className="chat-thread" ref={threadRef}>
             {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p>{message.email && <div className="email-card"><b>{message.email.subject}</b><span>{message.email.from}</span><pre>{message.email.body}</pre><div className="email-buttons"><button onClick={() => setOpenEmail(message.email!)}>Abrir y responder</button><a href={`https://mail.google.com/mail/u/0/#inbox/${message.email.id}`} target="_blank" rel="noreferrer">Gmail</a></div></div>}</div>)}
             {busy && <div className="chat-msg assistant"><b>Tuki</b><p className="chat-typing">…</p></div>}
           </div>
