@@ -194,7 +194,7 @@ export default function App() {
   const [serverInside, setServerInside] = useState<boolean | null>(null);
   const [briefing, setBriefing] = useState<string[]>(() => { if (!user) return []; try { return JSON.parse(localStorage.getItem(`muta-v2-briefing-${user.id}`) || '[]') as string[]; } catch { return []; } });
   const [intro, setIntro] = useState(false);
-  const [page, setPage] = useState<'home' | 'dept'>('dept');
+  const [page, setPage] = useState<'home' | 'dept' | 'assignments' | 'procedures'>('dept');
   const [deptId, setDeptId] = useState<DeptId>(user?.deptId ?? 'rrhh');
   const [selectedId, setSelectedId] = useState<string>('');
   const [tuki, setTuki] = useState(false);
@@ -354,8 +354,8 @@ export default function App() {
         <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
         <nav>
           <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>{t(lang, 'nav.mut')} · {dept.name}</button>
-          <button onClick={() => { setSelectedId(''); setPage('dept'); }}>{t(lang, 'nav.assignments')} <b>{counts(dept.id)}</b></button>
-          <button onClick={() => setPage('dept')}>{t(lang, 'nav.procedures')}</button>
+          <button data-active={page === 'assignments'} onClick={() => setPage('assignments')}>{t(lang, 'nav.assignments')} <b>{counts(dept.id)}</b></button>
+          <button data-active={page === 'procedures'} onClick={() => setPage('procedures')}>{t(lang, 'nav.procedures')}</button>
         </nav>
         <div className="rail-foot"><div className="prefs"><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{lang === 'es' ? 'EN' : 'ES'}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀' : '☾'}</button></div><span>{user.name} · {dept.name}</span><button onClick={logout}>{t(lang, 'nav.disconnect')}</button></div>
       </aside>
@@ -400,6 +400,10 @@ export default function App() {
 
             <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
           </section>
+        ) : page === 'assignments' ? (
+          <AssignmentsView lang={lang} dept={dept} incidents={deptIncidents} onOpen={id => { setSelectedId(id); setPage('dept'); }} onBack={() => setPage('dept')} />
+        ) : page === 'procedures' ? (
+          <ProceduresView lang={lang} dept={dept} incidents={deptIncidents} onBack={() => setPage('dept')} />
         ) : (
           <DepartmentView lang={lang} dept={dept} user={user} contextOpen={!contextCollapsed} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
         )}
@@ -655,6 +659,53 @@ function SupportPanel({ dept, user, onClose }: { dept: Dept; user: Employee; onC
         </div>
       </section>
     </div>
+  );
+}
+
+
+function AssignmentsView({ lang, dept, incidents, onOpen, onBack }: {
+  lang: Lang; dept: Dept; incidents: Incident[]; onOpen: (id: string) => void; onBack: () => void;
+}) {
+  return (
+    <section className="page assignments-page">
+      <button className="back-link" onClick={onBack}>← Mi Mut</button>
+      <p className="kicker">Asignaciones · {dept.name}</p>
+      <h1>{lang === 'en' ? `Work for ${dept.name}.` : `Trabajo de ${dept.name}.`}</h1>
+      <p className="lede">{lang === 'en' ? 'Cases Mut.infra prepared for your team. Open one to review evidence and decide.' : 'Casos que Mut.infra ha preparado para tu equipo. Abre uno para revisar la evidencia y decidir.'}</p>
+      <div className="assignment-list">
+        {incidents.map(item => (
+          <button className="assignment-row" key={item.id} onClick={() => onOpen(item.id)}>
+            <div><b>{item.title}</b><span>{item.description}</span></div>
+            <div className="assignment-meta"><span className="badge blue">{Math.round(item.confidence * 100)} %</span><span className={`badge ${item.status === 'approved' ? 'ok' : ''}`}>{item.status}</span><span className="assignment-arrow">→</span></div>
+          </button>
+        ))}
+        {!incidents.length && <div className="empty-panel"><b>Sin asignaciones todavía.</b><p>Cuando Mut.infra reciba una solicitud, aparecerá aquí.</p></div>}
+      </div>
+    </section>
+  );
+}
+
+function ProceduresView({ lang, dept, incidents, onBack }: {
+  lang: Lang; dept: Dept; incidents: Incident[]; onBack: () => void;
+}) {
+  const procedures = [...new Map(incidents.map(item => [item.procedure, item])).values()];
+  return (
+    <section className="page procedures-page">
+      <button className="back-link" onClick={onBack}>← Mi Mut</button>
+      <p className="kicker">Procedimientos · {dept.name}</p>
+      <h1>{lang === 'en' ? 'Rules Mut applies.' : 'Reglas que Mut aplica.'}</h1>
+      <p className="lede">{lang === 'en' ? 'Every case carries a procedure and a version. Mut does not improvise: it applies what is already defined.' : 'Cada caso lleva asociado un procedimiento y una versión. Mut no improvisa: aplica lo que ya está definido.'}</p>
+      <div className="procedure-list">
+        {procedures.map(item => (
+          <article key={item.procedure}>
+            <header><span className="badge blue">{item.procedure}</span><span className="fine">v{item.procedureVersion}</span></header>
+            <p>{item.reason}</p>
+            <ol>{item.steps.map(step => <li key={step}>{step}</li>)}</ol>
+          </article>
+        ))}
+        {!procedures.length && <div className="empty-panel"><b>Sin procedimientos cargados.</b><p>Los procedimientos aparecerán cuando haya un caso asociado.</p></div>}
+      </div>
+    </section>
   );
 }
 
