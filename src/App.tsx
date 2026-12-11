@@ -179,6 +179,19 @@ function load() {
 }
 
 export default function App() {
+  const demoMode = new URLSearchParams(window.location.search).get('demo');
+  useEffect(() => {
+    if (!demoMode) return;
+    document.documentElement.dataset.demo = '1';
+    if (demoMode === 'company' && !localStorage.getItem('muta-v2-session')) {
+      localStorage.setItem('muta-v2-session', 'antonio.padua');
+      localStorage.setItem('muta-v2-desk-antonio.padua', JSON.stringify({ department: 'it', role: 'Técnico de sistemas', start: '00:00', end: '23:59', modules: ['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos'] }));
+    }
+    if (sessionStorage.getItem('muta-demo-started')) return;
+    sessionStorage.setItem('muta-demo-started', '1');
+    fetch('/api/demo/start', { method: 'POST' }).then(() => window.location.replace(`/?demo=${demoMode}`)).catch(() => {});
+  }, [demoMode]);
+
   const [state, setState] = useState(load);
   const [googleUser, setGoogleUser] = useState<GoogleUser | null>(null);
   const [googleProfile, setGoogleProfile] = useState<GoogleUser | null>(null);
@@ -802,6 +815,10 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
               <span className="google-g">G</span>{lang === 'en' ? 'Continue with Google' : 'Continuar con Google'}
             </button>
             {googleError && <p className="google-setup">{lang === 'en' ? 'Google sign-in failed. Check the OAuth client and redirect URI.' : 'No se pudo conectar con Google. Revisa el cliente OAuth y la URI de redirección.'}</p>}
+            <div className="demo-entry">
+              <button type="button" className="demo-btn" onClick={() => window.location.assign('/?demo=company')}>{lang === 'en' ? 'Enter demo · fictional data' : 'Entrar en la demo · datos ficticios'}</button>
+              <small>{lang === 'en' ? 'No Gmail or real account. Explore Mut and Tuki.' : 'Sin Gmail ni cuenta real. Explora Mut y Tuki.'}</small>
+            </div>
             <small>{t(lang, 'login.note')}</small>
           </form>
         </div>

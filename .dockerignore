@@ -1,0 +1,12 @@
+node_modules
+src
+src-tauri
+demo
+qa
+docs
+scripts
+*.png
+*.jpg
+*.mp4
+*.zip
+!dist

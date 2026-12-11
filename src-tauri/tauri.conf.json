@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self' http://127.0.0.1:4700; connect-src 'self' http://127.0.0.1:4700 http://127.0.0.1:11434; img-src 'self' data: blob: http://127.0.0.1:4700; style-src 'self' 'unsafe-inline'; script-src 'self'; font-src 'self' data:; media-src 'self' blob:"
     }
   },
   "bundle": {
@@ -42,8 +42,8 @@
     ],
     "resources": [
       "runtime/server.cjs",
-      "runtime/dist/assets/index-DrtM7kk1.css",
-      "runtime/dist/assets/index-rWMou35r.js",
+      "runtime/dist/assets/index-B1vynBsa.css",
+      "runtime/dist/assets/index-CA_MeBKj.js",
       "runtime/dist/assets/pdf.worker.min-CIqJB0yW.mjs",
       "runtime/dist/fonts/space-grotesk.woff2",
       "runtime/dist/index.html",

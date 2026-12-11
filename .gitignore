@@ -1,7 +1,23 @@
-node_modules/
+﻿node_modules/
 dist/
 *.local
 
 src-tauri/target/
 src-tauri/runtime/
 src-tauri/binaries/
+
+google-oauth.json
+.env
+.env.local
+demo/*.exe
+.agents/
+src-tauri/gen/
+skills-lock.json
+qa/
+*.zip
+_debug.png
+shot-*-debug.png
+shot-corners.png
+shot-dsh-reference.png
+shot-support-queue.png
+shot-tools-real.png

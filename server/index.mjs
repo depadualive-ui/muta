@@ -2,6 +2,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { DEMO_EVENTS, demoMail, demoSession } from './demo-data.mjs';
+import { DEMO_ASSIGNMENTS } from './demo-assignments.mjs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -89,7 +91,9 @@ function cookies(req) {
 }
 
 function currentSession(req) {
-  const sid = cookies(req).muta_session;
+  const jar = cookies(req);
+  if (jar.muta_demo === '1') return demoSession();
+  const sid = jar.muta_session;
   if (!sid) return null;
   if (!sessions.has(sid)) loadSessions();
   return sessions.get(sid) || null;
@@ -109,6 +113,7 @@ function saveSessions() {
 }
 
 async function refreshSession(session) {
+  if (session.demo) return;
   if (!session?.tokens?.refresh_token) return;
   if (session.tokens.expires_at && Date.now() < session.tokens.expires_at - 60000) return;
   const config = googleConfig();
@@ -132,6 +137,7 @@ function decodeIdToken(token) {
 }
 
 async function gmailMessages(session, query = 'is:unread', max = 6) {
+  if (session.demo) return demoMail(query, max);
   await refreshSession(session);
   const listResponse = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${max}&q=${encodeURIComponent(query)}`, {
     headers: { Authorization: `Bearer ${session.tokens.access_token}` },
@@ -231,7 +237,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}${toolContext ? `\n\nResultados de herramientas reales:\n${toolContext}\n\nResponde usando estos resultados. No digas que no tienes acceso cuando una herramienta devolvió datos.` : ''}` },
+        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext || toolContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}${toolContext ? `\n\nTienes acceso de solo lectura a la bandeja de demostración. Los resultados de abajo son la fuente de verdad. No digas que no tienes acceso: responde con los correos que aparecen.\n\nResultados de herramientas reales:\n${toolContext}\n\nResponde usando estos resultados. No digas que no tienes acceso cuando una herramienta devolvió datos.` : ''}` },
         ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })).map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 4) } : message),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
@@ -259,6 +265,7 @@ function plainEmail(payload) {
 }
 
 async function gmailMessage(session, id) {
+  if (session.demo) return { ...(demoMail('in:inbox', 20).find(item => item.id === id) || {}), body: 'Correo de demostración. No contiene datos reales.' };
   await refreshSession(session);
   const response = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, {
     headers: { Authorization: `Bearer ${session.tokens.access_token}` },
@@ -585,6 +592,7 @@ function meetingLines(mail) {
 }
 
 async function calendarEvents(session) {
+  if (session.demo) return DEMO_EVENTS;
   await refreshSession(session);
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -722,17 +730,35 @@ async function ingestSupport(session) {
 }
 
 function supportMime(assignment, body) {
-  const to = assignment.customerEmail || '';
+  const to = String(assignment.customerEmail || '').replace(/[\r\n]/g, '').trim();
   const subject = `Re: ${assignment.title}`.replace(/[\r\n]/g, ' ');
   const raw = [`To: ${to}`, `Subject: ${subject}`, 'Content-Type: text/plain; charset=UTF-8', 'MIME-Version: 1.0', '', body].join('\r\n');
   return Buffer.from(raw).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 
+const MAX_BODY_BYTES = 8 * 1024 * 1024;
+
 async function body(req) {
   const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      const error = new Error('Cuerpo de solicitud demasiado grande.');
+      error.statusCode = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    const error = new Error('JSON inválido.');
+    error.statusCode = 400;
+    throw error;
+  }
 }
 
 const SYSTEM = `Eres Mut.infra, el agente de infraestructura de Muta.
@@ -789,19 +815,54 @@ async function classify(title, description) {
 }
 
 function serve(req, res, url) {
-  let file = path.join(DIST, decodeURIComponent(url.pathname));
-  if (url.pathname === '/' || !path.extname(file)) file = path.join(DIST, 'index.html');
-  if (!file.startsWith(DIST) || !fs.existsSync(file)) { res.writeHead(404); res.end('Not found'); return; }
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    res.writeHead(400, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Bad request');
+  }
+
+  const root = path.resolve(DIST);
+  let file = path.resolve(root, '.' + pathname);
+  if (pathname === '/' || !path.extname(file)) file = path.join(root, 'index.html');
+
+  let inside = false;
+  try {
+    const relative = path.relative(root, file);
+    const realRoot = fs.realpathSync(root);
+    const realFile = fs.realpathSync(file);
+    const realRelative = path.relative(realRoot, realFile);
+    inside = !relative.startsWith('..') && !path.isAbsolute(relative) &&
+      !realRelative.startsWith('..') && !path.isAbsolute(realRelative);
+  } catch {
+    inside = false;
+  }
+  if (!inside) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Not found');
+  }
+
   const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
-  res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream' });
+  res.writeHead(200, {
+    'Content-Type': types[path.extname(file)] || 'application/octet-stream',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
   fs.createReadStream(file).pipe(res);
 }
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   try {
+    const origin = req.headers.origin;
+    const allowedOrigins = new Set([`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`, 'tauri://localhost']);
+    if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !allowedOrigins.has(origin)) {
+      return json(res, 403, { error: 'Origen no permitido.' });
+    }
     if (url.pathname === '/api/mut/assignments' && req.method === 'GET') {
       const dept = url.searchParams.get('dept');
+      if (cookies(req).muta_demo === '1') return json(res, 200, { assignments: DEMO_ASSIGNMENTS.filter(item => !dept || item.dept === dept) });
       return json(res, 200, { assignments: readAssignments().filter(item => !dept || item.dept === dept) });
     }
     if (url.pathname === '/api/mut/assignments' && req.method === 'POST') {
@@ -813,6 +874,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/mut/assignments/') && url.pathname.endsWith('/status') && req.method === 'POST') {
       const id = decodeURIComponent(url.pathname.split('/')[4] || '');
       const input = await body(req);
+      if (cookies(req).muta_demo === '1') {
+        const assignment = DEMO_ASSIGNMENTS.find(item => item.id === id);
+        if (!assignment) return json(res, 404, { error: 'AsignaciÃ³n no encontrada.' });
+        assignment.status = input.status;
+        assignment.updatedAt = new Date().toISOString();
+        return json(res, 200, { assignment, demo: true });
+      }
       const items = readAssignments();
       const assignment = items.find(item => item.id === id);
       if (!assignment) return json(res, 404, { error: 'Asignación no encontrada.' });
@@ -827,11 +895,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/support/status') {
       const session = currentSession(req);
+      if (session?.demo) return json(res, 200, { query: SUPPORT_QUERY, linked: true, lastScan: supportLastScan, demo: true, assignments: DEMO_ASSIGNMENTS.filter(item => item.source === 'gmail').length });
       return json(res, 200, { query: SUPPORT_QUERY, linked: Boolean(session), lastScan: supportLastScan, assignments: readAssignments().filter(item => item.source === 'gmail').length });
     }
     if (url.pathname === '/api/support/scan' && req.method === 'POST') {
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'Vincula Google para leer la bandeja de soporte.' });
+      if (session.demo) return json(res, 200, { demo: true, found: 2, created: 0, skipped: 0 });
       try { return json(res, 200, await ingestSupport(session)); }
       catch (error) { return json(res, 502, { error: `Soporte Gmail: ${error.message}` }); }
     }
@@ -839,6 +909,7 @@ const server = http.createServer(async (req, res) => {
       const id = decodeURIComponent(url.pathname.split('/')[4] || '');
       const session = currentSession(req);
       if (!session) return json(res, 401, { error: 'Vincula Google para crear el borrador.' });
+      if (session.demo) return json(res, 200, { demo: true, draft: 'Hola Marta,\n\nHemos revisado el acceso al ERP. El rol anterior se retira y se asigna el nuevo antes de confirmar.\n\nGracias.' });
       const items = readAssignments();
       const assignment = items.find(item => item.id === id);
       if (!assignment) return json(res, 404, { error: 'Asignación no encontrada.' });
@@ -860,12 +931,23 @@ const server = http.createServer(async (req, res) => {
       writeAssignments(items);
       return json(res, 201, { assignment, draftId: draft.id, gmailDrafts: 'https://mail.google.com/mail/u/0/#drafts' });
     }
+    if (url.pathname === '/api/demo/start' && req.method === 'POST') {
+      res.writeHead(200, {
+        'Set-Cookie': 'muta_demo=1; HttpOnly; SameSite=Lax; Path=/; Max-Age=86400',
+        'Content-Type': 'application/json',
+      });
+      return res.end(JSON.stringify({ user: { ...demoSession().user, id: 'google:demo' }, demo: true }));
+    }
     if (url.pathname === '/api/auth/google/start') {
       try {
         const config = googleConfig();
         const state = b64url(crypto.randomBytes(24));
         const verifier = b64url(crypto.randomBytes(48));
         const challenge = b64url(crypto.createHash('sha256').update(verifier).digest());
+        for (const [key, value] of states) {
+          if (Date.now() - value.createdAt > 10 * 60 * 1000) states.delete(key);
+        }
+        if (states.size > 200) states.delete(states.keys().next().value);
         states.set(state, { verifier, createdAt: Date.now() });
         const params = new URLSearchParams({
           client_id: config.clientId,
@@ -938,7 +1020,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/auth/google/logout' && req.method === 'POST') {
       const sid = cookies(req).muta_session;
       if (sid) { sessions.delete(sid); saveSessions(); }
-      res.writeHead(200, { 'Set-Cookie': 'muta_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'Content-Type': 'application/json' });
+      res.writeHead(200, { 'Set-Cookie': ['muta_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'muta_demo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'], 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ ok: true }));
     }
     if (url.pathname === '/api/gmail/message') {
@@ -1105,11 +1187,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/memory' && req.method === 'GET') {
       const user = url.searchParams.get('user');
       if (!user) return json(res, 400, { error: 'Falta user.' });
+      if (cookies(req).muta_demo === '1') return json(res, 200, { messages: [] });
       return json(res, 200, readMemory(user));
     }
     if (url.pathname === '/api/memory' && req.method === 'POST') {
       const input = await body(req);
       if (!input.user) return json(res, 400, { error: 'Falta user.' });
+      if (cookies(req).muta_demo === '1') return json(res, 200, { ok: true, demo: true });
       const memory = readMemory(input.user);
       memory.messages = Array.isArray(input.messages) ? input.messages.slice(-60) : memory.messages;
       if (input.briefing !== undefined) memory.briefing = input.briefing;
@@ -1261,7 +1345,7 @@ const server = http.createServer(async (req, res) => {
     }
     serve(req, res, url);
   } catch (error) {
-    json(res, 500, { error: error.message });
+    json(res, error.statusCode || 500, { error: error.message });
   }
 });
 

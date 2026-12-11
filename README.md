@@ -1,56 +1,63 @@
 # Muta
 
-Webapp local-first de agentes empresariales. El empleado entra en su **Despacho**, `Mut.infra` clasifica el trabajo y lo envía al **Mut de su departamento**. Tuki es el asistente personal.
+**Un caso de estudio de IA local: dos agentes, una frontera clara y una decisión humana.**
 
-> Estado: demo funcional local. No es un producto SaaS y no hay demo pública todavía.
+Muta es una webapp local-first para delegar trabajo recurrente. `Mut` es el agente de la empresa y prepara casos con evidencia. `Tuki` es el asistente personal y solo accede a correo/agenda con permiso. No comparten datos.
+
+- Landing: **https://substanze.ai**
+- Demo pública: **https://muta-demo.pages.dev/?demo=company**
+- App local real: Tauri + sidecar Node + Ollama
+
+> La demo pública usa una API simulada con datos ficticios para que cualquiera pueda probar el flujo sin Gmail, sin claves y sin GPU. El código del servidor real y la integración local también están en este repositorio.
+
+![Muta · demo de empresa](docs/screenshots/muta-demo.png)
 
 ## Qué demuestra
 
-- Arquitectura de agentes con límites claros.
-- Qwen 3.5 9B local para clasificación con JSON estructurado.
-- Reglas híbridas que corrigen al modelo.
-- Qwen2.5-VL 7B probado con extracción de facturas.
-- Tauri 2 + sidecar Node.
-- Scheduler y briefing en el sidecar.
-- Privacidad: los modelos corren en local; nada sale a la nube.
-- Diseño propio: ES/EN y tema claro/oscuro.
-
-## Capturas
-
-| Pantalla | Imagen |
-|---|---|
-| Login oscuro con patrón original | `shot-pattern-dark.png` |
-| Login claro | `shot-login.png` |
-| Configuración del Despacho | `shot-desk-setup.png` |
-| Clasificación real con Qwen | `shot-qwen-classify.png` |
-| Mut.log de Miguel | `shot-miguel.png` |
-| Tuki en segundo plano | `shot-sleep.png` |
-| Briefing de Tuki | `shot-briefing.png` |
+- Arquitectura de agentes con límites explícitos entre empresa y persona.
+- Clasificación con **Qwen 3.5 9B** local y salida JSON estructurada.
+- Reglas híbridas que corrigen al modelo cuando la clasificación no cuadra.
+- **Qwen2.5-VL 7B** probado con extracción de documentos.
+- Tauri 2 + sidecar Node + React/Vite.
+- Bandeja de soporte Gmail con aprobación humana y borradores, nunca envío automático.
+- Scheduler, briefing y memoria local.
+- Diseño propio ES/EN, tema claro/oscuro y una demo pública separada.
 
 ## Arquitectura
 
-```
+```text
 React + Vite
    │
    ├── Tauri (Windows)
    │     └── sidecar Node :4700
    │           ├── /api/classify   → Qwen 3.5 9B
-   │           ├── /api/briefing   → briefing persistido
-   │           ├── /api/desk       → horario
-   │           └── /api/schedule   → dentro/fuera
+   │           ├── /api/mut/*      → asignaciones y auditoría
+   │           ├── /api/support/*  → Gmail + aprobación
+   │           ├── /api/tuki/*     → correo, agenda, briefing
+   │           └── /api/memory     → memoria local
    │
    └── Ollama :11434
          ├── qwen3.5:9b-unsloth-q4_k_m
          └── qwen2.5vl:7b
 ```
 
-## Decisión importante
+El modelo **propone**; Muta **valida**. Si una incidencia de acceso/ERP/VPN llega como RRHH, una regla la corrige a IT y deja el motivo. El modelo no ejecuta permisos ni envía correos.
 
-El modelo **propone**; Muta **valida**.
+## La demo pública
 
-Si Qwen clasifica una incidencia de acceso/ERP/VPN como RRHH, una regla la corrige a IT y deja el motivo. El modelo no decide permisos ni ejecuta acciones.
+`https://muta-demo.pages.dev/?demo=company`
 
-## Arranque
+Es una demo interactiva de la interfaz y del flujo:
+
+- Mut.IT con incidencias de ejemplo.
+- Bandeja de soporte con dos casos ficticios.
+- Tuki con correo y agenda simulados.
+- Aprobación y borrador de respuesta.
+- Aviso visible: **MODO DEMO · DATOS FICTICIOS**.
+
+La API de esa demo está simulada en `_worker.js`. No usa Ollama, Gmail ni credenciales. Sirve para enseñar el producto sin depender de una máquina encendida.
+
+## App local
 
 ### Requisitos
 
@@ -80,13 +87,9 @@ pnpm desktop:prepare
 pnpm desktop:build
 ```
 
-Instalador:
+El instalador queda en `src-tauri/target/release/bundle/nsis/`.
 
-`src-tauri/target/release/bundle/nsis/Muta_1.0.0_x64-setup.exe`
-
-## Acceso de demo
-
-El login no muestra usuarios.
+## Cuentas locales de demostración
 
 | Usuario | Correo | Contraseña | Mut |
 |---|---|---|---|
@@ -94,29 +97,31 @@ El login no muestra usuarios.
 | Antonio | `antonio@aurora.es` | `muta` | Mut.it |
 | Miguel | `miguel@aurora.es` | `muta` | Mut.log |
 
-Es autenticación local de demostración. En producción sería SSO.
+Es autenticación local de demostración. En producción sería SSO de empresa.
 
-## Qué está verificado
+También existe el acceso `?demo=company` y `?demo=1` para la demo ficticia.
 
-- Login y sesión local.
-- Configuración del Despacho.
-- Clasificación real con Qwen 9B.
-- Corrección híbrida a IT.
-- Factura real extraída con Qwen2.5-VL.
-- Scheduler y briefing en el sidecar.
-- Instalador Tauri que arranca su sidecar.
-- Tema oscuro y patrón original.
+## Estado y límites
 
-## Límites
-
-- No hay demo pública.
-- No hay SSO, base de datos ni multiusuario real.
-- No hay RAG de procedimientos.
-- No hay conectores ERP/correo.
-- La visión está probada, no integrada en la UI.
+- Prototipo funcional, no un SaaS.
+- Sin SSO, base de datos ni multiusuario real.
+- Sin RAG de procedimientos.
+- Sin conectores ERP.
+- La visión está probada, no integrada en toda la UI.
 - El bilingüe es parcial.
-- No hay evaluación sistemática todavía.
+- Sin evaluación sistemática todavía.
 
-## Licencias
+Más detalle de QA: [`docs/QA_DEMO.md`](docs/QA_DEMO.md).
 
-Ver `THIRD_PARTY_NOTICES.md`. El modelo no se distribuye con el instalador.
+Seguridad y límites: [`docs/SECURITY.md`](docs/SECURITY.md).
+
+## Privacidad
+
+- Los modelos reales corren en local.
+- No se suben correos, sesiones de Google ni claves al repositorio.
+- `.env`, `google-oauth.json`, sesiones y binarios están ignorados.
+- La demo pública no contiene datos reales.
+
+## Licencia
+
+Código publicado para revisión de portafolio. No se concede una licencia de uso comercial sin acuerdo previo.
