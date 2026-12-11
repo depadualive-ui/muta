@@ -308,8 +308,8 @@ h1{letter-spacing:-.06em}
 .personal-briefing{border-color:color-mix(in srgb,var(--celeste) 18%,var(--line));background:color-mix(in srgb,var(--celeste) 4%,var(--paper2));border-radius:var(--radius-md);padding:12px 14px}
 .personal-actions button{border-radius:9px}
 .tuki-overlay{background:rgb(11 18 32 / .14);backdrop-filter:none;padding:40px 28px;align-items:center}
-.tuki-panel{border:0;border-radius:var(--radius-lg);background:var(--paper2);box-shadow:0 36px 90px rgb(17 24 39 / .2)}
-.tuki-panel.dock{position:fixed;top:auto;bottom:20px;left:50%;right:auto;transform:translateX(-50%);width:min(920px,94vw);height:min(80vh,840px);max-height:84vh;border-radius:var(--radius-lg);border:0;box-shadow:0 36px 90px rgb(17 24 39 / .22)}
+.tuki-panel{border:0;border-radius:var(--radius-lg);background:var(--paper2);box-shadow:0 36px 90px rgb(17 24 39 / .2);overflow:hidden}
+.tuki-panel.dock{position:fixed;top:auto;bottom:20px;left:50%;right:auto;transform:translateX(-50%);width:min(920px,94vw);height:min(80vh,840px);max-height:84vh;border-radius:var(--radius-lg);border:0;box-shadow:0 36px 90px rgb(17 24 39 / .22);overflow:hidden}
 .tuki-head{border-bottom:1px solid color-mix(in srgb,var(--ink) 6%,transparent);padding:14px 20px;background:transparent}
 .tuki-head img{width:34px;height:34px}
 .tuki-head b{font-size:16px;letter-spacing:-.02em}
