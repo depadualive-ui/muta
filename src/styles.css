@@ -514,3 +514,9 @@ h1{letter-spacing:-.06em}
 [data-theme="dark"] .assignments-page,[data-theme="dark"] .procedures-page{background-color:#071a3d;background-image:linear-gradient(180deg,rgba(7,26,61,.28),rgba(7,26,61,.72)),url('/pattern-muta-dark.png')}
 [data-theme="dark"] .procedure-list article{background:rgba(169,199,255,.035);border-color:var(--line)}
 @media(max-width:700px){.assignment-row{align-items:flex-start;flex-direction:column;gap:8px}.assignment-meta{width:100%}.procedure-list{grid-template-columns:1fr}}
+
+/* El chat es el foco: el contexto no debe asomar por detrás */
+body:has(.tuki-overlay) .context{display:none}
+body:has(.tuki-overlay) .dept-view{grid-template-columns:300px minmax(0,1fr)}
+body:has(.tuki-overlay) .dept-view.context-collapsed{grid-template-columns:300px minmax(0,1fr)}
+@media(max-width:1100px){body:has(.tuki-overlay) .dept-view,body:has(.tuki-overlay) .dept-view.context-collapsed{grid-template-columns:1fr}}
