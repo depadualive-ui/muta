@@ -124,4 +124,6 @@ Seguridad y límites: [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Licencia
 
-Código publicado para revisión de portafolio. No se concede una licencia de uso comercial sin acuerdo previo.
+Código visible para revisión de portafolio. **Todos los derechos reservados.** No se concede permiso de uso, copia, modificación, distribución, explotación comercial ni despliegue como servicio sin autorización escrita.
+
+Ver [`LICENSE`](LICENSE).
