@@ -532,3 +532,62 @@ html[data-demo="1"] body:after{content:'MODO DEMO · DATOS FICTICIOS';position:f
 .demo-btn{width:100%;border:1px solid rgba(159,196,255,.4);background:rgba(159,196,255,.08);color:#dbe8ff;border-radius:8px;padding:12px 14px;font:500 13px var(--sans);cursor:pointer;transition:background-color .2s ease,border-color .2s ease}
 .demo-btn:hover{background:rgba(159,196,255,.16);border-color:#9fc4ff}
 .demo-entry small{display:block;margin-top:8px;color:#8ea5c6;font-size:10px;line-height:1.4;text-align:center}
+
+/* Móvil: el rail pasa a barra superior y el Despacho a una columna. */
+@media(max-width:700px){
+  .app{display:flex;flex-direction:column;height:auto;min-height:100vh;grid-template-columns:none}
+  .rail{width:100%;height:auto;min-height:54px;flex-direction:row;align-items:center;gap:10px;padding:9px 12px;border-right:0;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:26}
+  .rail .brand{padding:0;flex:none}
+  .rail .word{display:inline-block;font-size:19px}
+  .rail .org,.rail-foot{display:none}
+  .rail nav{flex:1;min-width:0;flex-direction:row;gap:4px;overflow-x:auto;scrollbar-width:none}
+  .rail nav::-webkit-scrollbar{display:none}
+  .rail nav button{flex:0 0 auto;justify-content:flex-start;white-space:nowrap;padding:8px 9px;font-size:10px;border-radius:7px}
+  .rail nav button b{font-size:8px}
+  .main{height:auto;min-height:100vh;overflow:visible}
+  .top{height:auto;min-height:50px;padding:9px 12px;gap:8px;flex-wrap:wrap}
+  .top > span:not(.google-link){display:none}
+  .top-tools{margin-right:auto}
+  .google-link{max-width:58%;min-width:0;padding:5px 8px;overflow:hidden}
+  .google-link b,.google-link small{display:none}
+  .google-link button{font-size:8px}
+  .page{padding:22px 14px 110px}
+  .page h1,.home h1{font-size:clamp(30px,9vw,44px);line-height:.96}
+  .page .lede{font-size:14px;line-height:1.5}
+  .dept-view{display:flex;flex-direction:column;height:auto;overflow:visible}
+  .dept-list{width:100%;max-height:230px;border-right:0;border-bottom:1px solid var(--line);padding:12px}
+  .dept-list-head{padding:0 2px 10px}
+  .dept-list-head h2{font-size:26px}
+  .dept-list-head .new-inline{font-size:8px;padding:5px 8px}
+  .incident-detail{width:100%;padding:20px 14px 40px;border-right:0;overflow:visible}
+  .incident-detail h1{font-size:clamp(28px,8vw,40px);line-height:1}
+  .buttons{flex-wrap:wrap}
+  .buttons button{flex:1 1 120px}
+  .dept-view .context{display:none}
+  .bottom-chat-bar{bottom:8px;width:calc(100vw - 24px);padding:7px 9px}
+  .bottom-chat-open{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .tuki-overlay{padding:0}
+  .tuki-panel.dock{width:100vw;max-height:88vh;bottom:0;border-radius:16px 16px 0 0}
+  .tuki-head{padding:10px 12px;gap:7px;flex-wrap:wrap}
+  .tuki-head .skill-open,.tuki-head i{display:none}
+  .tuki-head > div:nth-child(2){min-width:0}
+  .tuki-head > div:nth-child(2) span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+  .tuki-panel.dock .chat-thread{padding:16px 14px 10px}
+  .tuki-panel.dock .dsh-composer{margin:0 10px 10px}
+  html[data-demo="1"] body:after{bottom:74px}
+}
+
+/* Móvil: navegación del rail en segunda fila, visible completa. */
+@media(max-width:700px){
+  .rail{flex-wrap:wrap;align-items:center;gap:7px 10px}
+  .rail .brand{flex:0 0 auto}
+  .rail nav{order:3;flex:1 0 100%;width:100%;overflow:visible;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .rail nav button{width:auto;min-width:0;justify-content:center;text-align:center;padding:7px 4px;font-size:9px;overflow:hidden;text-overflow:ellipsis}
+  .rail nav button b{display:none}
+}
+
+@media(max-width:700px){
+  .rail nav button{color:var(--rail-muted)}
+  .rail nav button[data-active="true"]{color:#dbeafe}
+  html[data-demo="1"] body:after{bottom:112px}
+}
