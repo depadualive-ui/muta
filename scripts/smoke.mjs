@@ -89,6 +89,9 @@ const cases = [
   { title: 'Pedido retrasado en el almacén', expected: 'log' },
 ];
 
+if (process.env.SMOKE_SKIP_MODEL === '1') {
+  console.log('SKIP  classify (SMOKE_SKIP_MODEL=1)');
+} else {
 for (const [index, item] of cases.entries()) {
   await check(`classify ${index + 1}: ${item.title.slice(0, 42)}`, async () => {
     const r = await call('/api/classify', { method: 'POST', body: JSON.stringify({ title: item.title, description: '' }) });
@@ -99,6 +102,7 @@ for (const [index, item] of cases.entries()) {
     assert.ok(Array.isArray(r.body.steps) && r.body.steps.length > 0, 'sin pasos');
     return `${r.body.department} ${Math.round(r.body.confidence * 100)}% · ${r.ms} ms`;
   });
+}
 }
 
 const failures = results.filter(r => !r.ok);

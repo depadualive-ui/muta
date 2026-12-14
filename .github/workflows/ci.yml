@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MUTA_HOME: ${{ runner.temp }}/muta-ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm audit --prod
+      - name: Start API sidecar
+        run: |
+          nohup node server/index.mjs > "${{ runner.temp }}/muta-server.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4700/api/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat "${{ runner.temp }}/muta-server.log"
+          exit 1
+      - name: API smoke (model tests skipped)
+        env:
+          MUTA_URL: http://127.0.0.1:4700
+          SMOKE_SKIP_MODEL: "1"
+        run: pnpm test:smoke
