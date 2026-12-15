@@ -11,11 +11,14 @@ The public demo at `muta-demo.pages.dev` is different: it runs a synthetic API w
 ## Controls in the repository
 
 - The sidecar listens on `127.0.0.1`, not `0.0.0.0`.
-- Google sessions are stored under `~/.muta` with `0600` permissions when written.
+- Google sessions are under `~/.muta`. On Windows they are encrypted at rest with DPAPI (CurrentUser); a legacy plaintext `google-sessions.json` is migrated and overwritten on first load. On non-Windows development builds the file stays plain JSON with `0600` permissions.
 - Session cookies are `HttpOnly` and `SameSite=Lax`.
 - OAuth uses PKCE, a random `state`, a 10-minute expiry and a bounded state map.
 - `google-oauth.json`, `.env`, sessions, installers and generated directories are ignored by Git.
 - Mutating requests carrying an `Origin` header are limited to the local app origin.
+- Browser requests marked `Sec-Fetch-Site: cross-site` are rejected for `/api/*` (the Google OAuth callback is the only exception).
+- MCP permission identities are derived on the server from the linked session (or `local`), never from a client-supplied `userId`; the policy is re-checked when an approved tool is called.
+- Tuki only requests Gmail/Calendar tools when the client sets `useGmail`/`useCalendar`; without them no mailbox or calendar context is fetched.
 - JSON bodies are capped at 8 MiB and invalid JSON returns `400`.
 - Static file serving resolves paths and rejects anything outside `dist`, including symlink escapes.
 - Tauri has a Content Security Policy and its capability list is limited to `core:default`, notifications and `http://127.0.0.1:4700`.
@@ -23,9 +26,9 @@ The public demo at `muta-demo.pages.dev` is different: it runs a synthetic API w
 
 ## Known limits
 
-- The local API has no user authentication beyond the app's local demo login. Do not expose port `4700`.
+- The local API has no user authentication beyond the app's local demo login. Do not expose port `4700`. The `Sec-Fetch-Site` check protects browser sessions from cross-site requests, not from other local processes.
 - There is no rate limiting on the local sidecar.
-- Plugins and MCP servers are trusted local code. The MCP command allowlist reduces accidental execution but is not a sandbox.
+- Plugins and MCP servers are trusted local code. The MCP command allowlist reduces accidental execution but is not a sandbox. MCP permissions apply to the local OS profile or linked Google account, not to each demo login.
 - Google OAuth in this prototype is a testing client; external users need to be added as test users or the app needs Google verification.
 - The public demo is intentionally simulated; it does not prove model quality or Gmail integration by itself.
 - The Windows installer is not code-signed in this prototype.

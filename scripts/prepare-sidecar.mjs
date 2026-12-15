@@ -34,6 +34,11 @@ const files = [];
 const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else files.push(path.relative(path.join(root, 'src-tauri'), full).replace(/\\/g, '/')); } };
 walk(path.join(runtime, 'dist'));
 if (fs.existsSync(path.join(runtime, 'plugins'))) walk(path.join(runtime, 'plugins'));
+for (const file of files) {
+  const full = path.join(root, 'src-tauri', file);
+  const mode = fs.statSync(full).mode;
+  if (!(mode & 0o200)) fs.chmodSync(full, mode | 0o200);
+}
 const configPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
 config.bundle.resources = ['runtime/server.cjs', ...files];

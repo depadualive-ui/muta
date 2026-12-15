@@ -2,7 +2,7 @@
 
 ## Instalador
 
-`src-tauri/target/release/bundle/nsis/Muta_1.0.0_x64-setup.exe` (~29,2 MB).
+`src-tauri/target/release/bundle/nsis/Muta_1.0.7_x64-setup.exe` (~32 MB).
 
 ## Qué incluye
 
@@ -30,6 +30,12 @@ El sidecar decide si el usuario está dentro del horario. La app consulta cada
 pnpm desktop:prepare   # build + bundle sidecar
 pnpm desktop:build     # Tauri + NSIS
 ```
+
+En esta máquina Rust vive en `..\..\tools\rust` (no global): el build necesita
+`RUSTUP_HOME=tools\rust\rustup`, `CARGO_HOME=tools\rust\cargo` y
+`tools\rust\cargo\bin` en el `PATH`. `prepare-sidecar.mjs` quita el atributo de
+solo lectura que heredan `public/tuki.png` y otros recursos copiados, porque
+`tauri-build` falla con «Acceso denegado» al sobrescribir un recurso de solo lectura.
 
 El modelo y Ollama no van dentro del instalador: se instalan aparte.
 

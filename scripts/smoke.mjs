@@ -1,7 +1,28 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
+import { URL } from 'node:url';
 
 const BASE = process.env.MUTA_URL || 'http://127.0.0.1:4700';
 const results = [];
+
+function rawRequest(rawPath, method = 'GET') {
+  const base = new URL(BASE);
+  return new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: base.hostname,
+      port: base.port || 80,
+      path: rawPath,
+      method,
+      headers: { Host: base.host, Connection: 'close' },
+    }, res => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, body: data }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
 
 async function waitForHealth(limitMs = 30000) {
   const end = Date.now() + limitMs;
@@ -65,6 +86,24 @@ await check('schedule: entrada inválida devuelve 400', async () => {
   assert.equal(r.status, 400);
   assert.ok(r.body.error);
   return `400 controlado · ${r.ms} ms`;
+});
+
+await check('url malformada: 400 y servidor vivo', async () => {
+  const bad = await rawRequest('//');
+  assert.equal(bad.status, 400);
+  const health = await call('/api/health');
+  assert.equal(health.status, 200);
+  return '400 · vivo';
+});
+
+await check('api: petición cross-site rechazada', async () => {
+  const r = await call('/api/desk', {
+    method: 'POST',
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+    body: JSON.stringify({ user: 'x', start: '09:00', end: '18:00' }),
+  });
+  assert.equal(r.status, 403);
+  return '403';
 });
 
 await check('briefing: crear, leer y marcar leído', async () => {

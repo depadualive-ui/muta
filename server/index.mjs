@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { DEMO_EVENTS, demoMail, demoSession } from './demo-data.mjs';
 import { DEMO_ASSIGNMENTS } from './demo-assignments.mjs';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const CURRENT_DIR = typeof __filename !== 'undefined' ? path.dirname(__filename) : path.dirname(fileURLToPath(import.meta.url));
@@ -76,6 +76,26 @@ const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com
 const states = new Map();
 const sessions = new Map();
 const SESSIONS_FILE = path.join(MUTA_HOME, 'google-sessions.json');
+const SESSION_ENVELOPE = 'muta-dpapi-currentuser-v1';
+let sessionsLoaded = false;
+
+function dpapiTransform(operation, inputBase64) {
+  const script = `Add-Type -AssemblyName System.Security; $raw=[Convert]::FromBase64String($env:MUTA_DPAPI_INPUT); $out=[System.Security.Cryptography.ProtectedData]::${operation}($raw,$null,[System.Security.Cryptography.DataProtectionScope]::CurrentUser); [Console]::Out.Write([Convert]::ToBase64String($out))`;
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    env: { ...process.env, MUTA_DPAPI_INPUT: inputBase64 },
+    encoding: 'utf8',
+    timeout: 15000,
+    windowsHide: true,
+  }).trim();
+}
+
+function protectSecret(text) {
+  return dpapiTransform('Protect', Buffer.from(text, 'utf8').toString('base64'));
+}
+
+function unprotectSecret(cipherBase64) {
+  return Buffer.from(dpapiTransform('Unprotect', cipherBase64), 'base64').toString('utf8');
+}
 
 function googleConfig() {
   const raw = JSON.parse(fs.readFileSync(GOOGLE_FILE, 'utf8'));
@@ -96,21 +116,39 @@ function currentSession(req) {
   if (jar.muta_demo === '1') return demoSession();
   const sid = jar.muta_session;
   if (!sid) return null;
-  if (!sessions.has(sid)) loadSessions();
+  if (!sessionsLoaded) loadSessions();
   return sessions.get(sid) || null;
 }
 function loadSessions() {
+  if (sessionsLoaded) return;
+  sessionsLoaded = true;
   try {
-    const data = JSON.parse(fs.readFileSync(SESSIONS_FILE, 'utf8'));
+    const raw = fs.readFileSync(SESSIONS_FILE, 'utf8');
+    let data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+    let legacy = true;
+    if (data && data.format === SESSION_ENVELOPE) {
+      legacy = false;
+      if (process.platform !== 'win32') return;
+      data = JSON.parse(unprotectSecret(data.data));
+    }
+    if (!data || typeof data !== 'object') return;
     for (const [sid, session] of Object.entries(data)) if (session?.tokens && session?.user) sessions.set(sid, session);
-  } catch { /* sin sesiones guardadas */ }
+    if (legacy && process.platform === 'win32' && sessions.size) saveSessions();
+  } catch { /* sin sesiones guardadas o ilegibles */ }
 }
 
 function saveSessions() {
   try {
     fs.mkdirSync(MUTA_HOME, { recursive: true });
-    fs.writeFileSync(SESSIONS_FILE, JSON.stringify(Object.fromEntries(sessions), null, 2), { mode: 0o600 });
-  } catch { /* no bloquear el chat por disco */ }
+    const payload = Object.fromEntries(sessions);
+    if (process.platform === 'win32') {
+      const envelope = JSON.stringify({ format: SESSION_ENVELOPE, data: protectSecret(JSON.stringify(payload)) }, null, 2);
+      fs.writeFileSync(SESSIONS_FILE, envelope, { mode: 0o600 });
+    } else {
+      fs.writeFileSync(SESSIONS_FILE, JSON.stringify(payload, null, 2), { mode: 0o600 });
+    }
+    try { fs.chmodSync(SESSIONS_FILE, 0o600); } catch { /* Windows usa DPAPI */ }
+  } catch (error) { console.error('No se pudieron guardar las sesiones de Google:', error.message); }
 }
 
 async function refreshSession(session) {
@@ -128,9 +166,6 @@ async function refreshSession(session) {
   session.tokens = { ...session.tokens, ...tokens, refresh_token: tokens.refresh_token || session.tokens.refresh_token, expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000 };
   saveSessions();
 }
-
-loadSessions();
-
 
 function decodeIdToken(token) {
   const payload = token.split('.')[1];
@@ -238,7 +273,7 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext || toolContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}${toolContext ? `\n\nTienes acceso de solo lectura a la bandeja de demostración. Los resultados de abajo son la fuente de verdad. No digas que no tienes acceso: responde con los correos que aparecen.\n\nResultados de herramientas reales:\n${toolContext}\n\nResponde usando estos resultados. No digas que no tienes acceso cuando una herramienta devolvió datos.` : ''}` },
+        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext || toolContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}${toolContext ? `\n\nTienes acceso de solo lectura a la bandeja de correo. Los resultados de abajo son la fuente de verdad. No digas que no tienes acceso: responde con los correos que aparecen.\n\nResultados de herramientas reales:\n${toolContext}\n\nResponde usando estos resultados. No digas que no tienes acceso cuando una herramienta devolvió datos.` : ''}` },
         ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })).map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 4) } : message),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
@@ -476,6 +511,11 @@ function writePermissions(data) {
 function mcpPolicy(userId, plugin, server, tool) {
   const permissions = readPermissions();
   return permissions?.[userId]?.[plugin]?.[server]?.[tool] || 'prompt';
+}
+
+function mcpIdentity(req) {
+  const session = currentSession(req);
+  return session?.user?.id || 'local';
 }
 
 function memoryFile(userId) {
@@ -858,6 +898,9 @@ function serve(req, res, url) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+    if (req.headers['sec-fetch-site'] === 'cross-site' && url.pathname.startsWith('/api/') && url.pathname !== '/api/auth/google/callback') {
+      return json(res, 403, { error: 'Origen no permitido.' });
+    }
     const origin = req.headers.origin;
     const allowedOrigins = new Set([`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`, 'tauri://localhost']);
     if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !allowedOrigins.has(origin)) {
@@ -998,6 +1041,7 @@ const server = http.createServer(async (req, res) => {
         const profile = decodeIdToken(tokens.id_token);
         const sid = b64url(crypto.randomBytes(32));
         const session = { tokens: { ...tokens, expires_at: Date.now() + Number(tokens.expires_in || 3600) * 1000 }, user: { id: `google:${profile.sub}`, name: profile.name || profile.email, email: profile.email, picture: profile.picture || '', personal: true } };
+        loadSessions();
         sessions.set(sid, session);
         saveSessions();
         res.writeHead(302, { 'Set-Cookie': `muta_session=${sid}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000`, Location: '/?google=ok' });
@@ -1023,7 +1067,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/auth/google/logout' && req.method === 'POST') {
       const sid = cookies(req).muta_session;
-      if (sid) { sessions.delete(sid); saveSessions(); }
+      if (sid) { loadSessions(); sessions.delete(sid); saveSessions(); }
       res.writeHead(200, { 'Set-Cookie': ['muta_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0', 'muta_demo=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'], 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ ok: true }));
     }
@@ -1053,8 +1097,8 @@ const server = http.createServer(async (req, res) => {
         let toolContext = '';
         const toolCalls = [];
         let toolError = '';
-        if (session && input.agent !== 'mut') {
-          const plan = planTukiTools(last);
+        if (session && input.agent !== 'mut' && input.useGmail === true) {
+          const plan = planTukiTools(last).filter(call => call.name !== 'calendar_list_events' || input.useCalendar === true);
           for (const call of plan) {
             try {
               const result = await executeTukiTool(call.name, call.args, session);
@@ -1226,20 +1270,20 @@ const server = http.createServer(async (req, res) => {
       } catch (error) { return json(res, 502, { error: `Briefing no disponible: ${error.message}` }); }
     }
     if (url.pathname === '/api/mcp/permissions' && req.method === 'GET') {
-      const user = url.searchParams.get('user');
-      if (!user) return json(res, 400, { error: 'Falta user.' });
+      const user = mcpIdentity(req);
       return json(res, 200, { user, permissions: readPermissions()[user] || {} });
     }
     if (url.pathname === '/api/mcp/permissions' && req.method === 'POST') {
       const input = await body(req);
-      if (!input.user || !input.plugin || !input.server || !input.tool || !['allow', 'prompt', 'deny'].includes(input.policy)) return json(res, 400, { error: 'Permiso inválido.' });
+      if (!input.plugin || !input.server || !input.tool || !['allow', 'prompt', 'deny'].includes(input.policy)) return json(res, 400, { error: 'Permiso inválido.' });
+      const user = mcpIdentity(req);
       const permissions = readPermissions();
-      permissions[input.user] ||= {};
-      permissions[input.user][input.plugin] ||= {};
-      permissions[input.user][input.plugin][input.server] ||= {};
-      permissions[input.user][input.plugin][input.server][input.tool] = input.policy;
+      permissions[user] ||= {};
+      permissions[user][input.plugin] ||= {};
+      permissions[user][input.plugin][input.server] ||= {};
+      permissions[user][input.plugin][input.server][input.tool] = input.policy;
       writePermissions(permissions);
-      return json(res, 200, { ok: true, policy: input.policy });
+      return json(res, 200, { ok: true, user, policy: input.policy });
     }
     if (url.pathname === '/api/mcp/approve' && req.method === 'POST') {
       const input = await body(req);
@@ -1247,10 +1291,11 @@ const server = http.createServer(async (req, res) => {
       const plugin = discoverPlugins().find(item => item.id === input.plugin);
       if (!plugin) return json(res, 404, { error: 'Plugin no encontrado.' });
       if (!plugin.mcpServers[input.server]) return json(res, 404, { error: 'Servidor MCP no encontrado.' });
-      const policy = mcpPolicy(input.userId || 'local', input.plugin, input.server, input.tool);
+      const userId = mcpIdentity(req);
+      const policy = mcpPolicy(userId, input.plugin, input.server, input.tool);
       if (policy === 'deny') return json(res, 403, { error: 'Herramienta bloqueada por permisos.' });
       const approvalId = b64url(crypto.randomBytes(24));
-      mcpApprovals.set(approvalId, { plugin: input.plugin, server: input.server, tool: input.tool, userId: input.userId || 'local', args: input.args || {}, expiresAt: Date.now() + 120000 });
+      mcpApprovals.set(approvalId, { plugin: input.plugin, server: input.server, tool: input.tool, userId, args: input.args || {}, expiresAt: Date.now() + 120000 });
       return json(res, 200, { approvalId, plugin: input.plugin, server: input.server, tool: input.tool, args: input.args || {}, policy, expiresIn: 120 });
     }
     if (url.pathname === '/api/mcp/call' && req.method === 'POST') {
@@ -1259,6 +1304,8 @@ const server = http.createServer(async (req, res) => {
       const approval = mcpApprovals.get(input.approvalId);
       mcpApprovals.delete(input.approvalId);
       if (!approval || approval.expiresAt < Date.now()) return json(res, 403, { error: 'Aprobación caducada o ya usada.' });
+      if (approval.userId !== mcpIdentity(req)) return json(res, 403, { error: 'La aprobación no corresponde a este usuario.' });
+      if (mcpPolicy(approval.userId, approval.plugin, approval.server, approval.tool) === 'deny') return json(res, 403, { error: 'Herramienta bloqueada por permisos.' });
       if (approval.plugin !== input.plugin || approval.server !== input.server || approval.tool !== input.tool) return json(res, 403, { error: 'La aprobación no coincide con la herramienta.' });
       try { return json(res, 200, { result: await mcpCallTool(approval.plugin, approval.server, approval.tool, approval.args) }); }
       catch (error) { return json(res, 502, { error: error.message }); }
