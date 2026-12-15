@@ -4,11 +4,13 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     ports:
-      - "4700:4700"
+      - "127.0.0.1:4700:4700"
     environment:
+      HOST: 0.0.0.0
       OLLAMA_URL: http://ollama:11434
       LOCAL_MODEL: qwen3.5:9b-unsloth-q4_k_m
       MUTA_HOME: /data
+      MUTA_DATA: /data
     volumes:
       - muta-data:/data
     depends_on:

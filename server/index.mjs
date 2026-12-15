@@ -12,6 +12,7 @@ const CURRENT_DIR = typeof __filename !== 'undefined' ? path.dirname(__filename)
 const ROOT = process.env.MUTA_ROOT || path.resolve(CURRENT_DIR, '..');
 const DIST = path.join(ROOT, 'dist');
 const PORT = Number(process.env.PORT || 4700);
+const HOST = process.env.HOST || '127.0.0.1';
 const OLLAMA = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
 const TEXT_MODEL = process.env.LOCAL_MODEL || 'qwen3.5:9b-unsloth-q4_k_m';
 const FALLBACK_MODEL = process.env.LOCAL_FALLBACK || 'qwen3.5:4b';
@@ -364,8 +365,10 @@ function killMcpTree(child) {
 }
 
 function spawnMcp(plugin, server) {
-  const cwd = path.resolve(plugin.dir, server.cwd || '.');
-  if (!cwd.startsWith(path.resolve(plugin.dir))) throw new Error('MCP cwd fuera del plugin.');
+  const pluginRoot = path.resolve(plugin.dir);
+  const cwd = path.resolve(pluginRoot, server.cwd || '.');
+  const relativeCwd = path.relative(pluginRoot, cwd);
+  if (relativeCwd.startsWith('..') || path.isAbsolute(relativeCwd)) throw new Error('MCP cwd fuera del plugin.');
   const command = server.command === 'node' ? process.execPath : server.command;
   const base = path.basename(command).toLowerCase().replace(/\.exe$/, '');
   const allowed = new Set((process.env.MCP_ALLOWED_COMMANDS || 'node,python,python3,npx,uvx').split(',').map(item => item.trim().toLowerCase()));
@@ -458,7 +461,7 @@ async function mcpCallTool(pluginId, serverId, toolName, args = {}) {
     send({ jsonrpc: '2.0', id: callId, method: 'tools/call', params: { name: toolName, arguments: args } });
     const result = await resultPromise;
     return result.result || result.error || { content: [] };
-  } finally { child.kill(); }
+  } finally { killMcpTree(child); }
 }
 
 function readPermissions() {
@@ -853,8 +856,8 @@ function serve(req, res, url) {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
   try {
+    const url = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
     const origin = req.headers.origin;
     const allowedOrigins = new Set([`http://127.0.0.1:${PORT}`, `http://localhost:${PORT}`, 'tauri://localhost']);
     if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !allowedOrigins.has(origin)) {
@@ -876,7 +879,7 @@ const server = http.createServer(async (req, res) => {
       const input = await body(req);
       if (cookies(req).muta_demo === '1') {
         const assignment = DEMO_ASSIGNMENTS.find(item => item.id === id);
-        if (!assignment) return json(res, 404, { error: 'AsignaciÃ³n no encontrada.' });
+        if (!assignment) return json(res, 404, { error: 'Asignación no encontrada.' });
         assignment.status = input.status;
         assignment.updatedAt = new Date().toISOString();
         return json(res, 200, { assignment, demo: true });
@@ -920,6 +923,7 @@ const server = http.createServer(async (req, res) => {
         const generated = await tukiChat([{ role: 'user', content: `Redacta una respuesta breve, profesional y concreta para este cliente. No inventes datos. Asunto: ${assignment.title}. Contexto: ${assignment.description}` }], 'Equipo Muta', '', null, 'Mut.infra');
         if (generated && generated.length > 40) body = generated;
       } catch { /* plantilla si Qwen no está */ }
+      await refreshSession(session);
       const raw = supportMime(assignment, body);
       const response = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/drafts', { method: 'POST', headers: { Authorization: `Bearer ${session.tokens.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { raw } }) });
       const draft = await response.json();
@@ -1345,8 +1349,23 @@ const server = http.createServer(async (req, res) => {
     }
     serve(req, res, url);
   } catch (error) {
-    json(res, error.statusCode || 500, { error: error.message });
+    if (res.headersSent) { res.end(); return; }
+    const status = error.statusCode || (error.code === 'ERR_INVALID_URL' ? 400 : 500);
+    json(res, status, { error: error.code === 'ERR_INVALID_URL' ? 'URL inválida.' : error.message });
   }
 });
 
-server.listen(PORT, '127.0.0.1', () => console.log(`Muta v2 en http://127.0.0.1:${PORT} · ${MODEL}`));
+const PARENT_PID = Number(process.env.MUTA_PARENT_PID || 0);
+if (Number.isInteger(PARENT_PID) && PARENT_PID > 0) {
+  const watchdog = setInterval(() => {
+    try { process.kill(PARENT_PID, 0); }
+    catch {
+      clearInterval(watchdog);
+      server.close();
+      process.exit(0);
+    }
+  }, 5000);
+  watchdog.unref?.();
+}
+
+server.listen(PORT, HOST, () => console.log(`Muta v2 en http://${HOST}:${PORT} · ${MODEL}`));

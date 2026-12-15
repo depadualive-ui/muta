@@ -8,7 +8,9 @@ COPY dist ./dist
 
 ENV NODE_ENV=production \
     PORT=4700 \
+    HOST=0.0.0.0 \
     MUTA_HOME=/data \
+    MUTA_DATA=/data \
     OLLAMA_URL=http://ollama:11434
 
 RUN mkdir -p /data && chown -R node:node /app /data

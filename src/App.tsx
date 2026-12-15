@@ -117,7 +117,7 @@ const SEED: Incident[] = [
     description: 'El token de VPN de Carlos Pérez ha caducado y no puede conectarse desde casa.',
     dept: 'it', confidence: 0.88, procedure: 'renovar_vpn', procedureVersion: 'v2',
     reason: 'Sistema de red, error de autenticación y usuario con token caducado.',
-    evidence: ['Token caducado hace 2 días', 'Ášltimo acceso correcto: viernes 18:10'],
+    evidence: ['Token caducado hace 2 días', 'Último acceso correcto: viernes 18:10'],
     steps: ['Verificar identidad.', 'Emitir token nuevo.', 'Registrar la emisión.'],
     proposal: 'Emitir un token VPN nuevo para Carlos y registrar la entrega.', status: 'pending', sla: '2 h', createdAt: Date.now() - 1000 * 60 * 90,
   },
@@ -153,7 +153,7 @@ const SEED: Incident[] = [
     description: 'El transportista no ha entregado el pedido 8841 y el cliente lleva dos días esperando.',
     dept: 'log', confidence: 0.9, procedure: 'incidencia_reparto', procedureVersion: 'v3',
     reason: 'Evento de reparto retrasado y cliente afectado.',
-    evidence: ['Pedido 8841', 'Ášltimo escaneo: hace 28 h', 'Cliente: Norteña S.L.'],
+    evidence: ['Pedido 8841', 'Último escaneo: hace 28 h', 'Cliente: Norteña S.L.'],
     steps: ['Localizar el pedido.', 'Contactar al transportista.', 'Avisar al cliente.'],
     proposal: 'Reclamar al transportista y avisar al cliente con nueva fecha estimada.', status: 'pending', sla: '3 h', createdAt: Date.now() - 1000 * 60 * 60 * 7,
   },
@@ -411,14 +411,14 @@ export default function App() {
               ))}
             </div>
 
-            <button className="new-incident" onClick={() => setNewOpen(true)}>ï¼‹ Nueva incidencia</button>
+            <button className="new-incident" onClick={() => setNewOpen(true)}>+ Nueva incidencia</button>
           </section>
         ) : page === 'assignments' ? (
           <AssignmentsView lang={lang} dept={dept} incidents={deptIncidents} onOpen={id => { setSelectedId(id); setPage('dept'); }} onBack={() => setPage('dept')} />
         ) : page === 'procedures' ? (
           <ProceduresView lang={lang} dept={dept} incidents={deptIncidents} onBack={() => setPage('dept')} />
         ) : (
-          <DepartmentView lang={lang} dept={dept} user={user} contextOpen={!contextCollapsed} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} />
+          <DepartmentView lang={lang} dept={dept} user={user} contextOpen={!contextCollapsed} onNew={() => setNewOpen(true)} incidents={deptIncidents} selected={selected} onSelect={setSelectedId} onDecide={decide} onHome={() => { setSelectedId(''); setPage('dept'); }} onProcedures={() => setPage('procedures')} />
         )}
       </main>
 
@@ -722,10 +722,11 @@ function ProceduresView({ lang, dept, incidents, onBack }: {
   );
 }
 
-function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selected, onSelect, onDecide, onHome, onNew }: {
-  lang: Lang; dept: Dept; user: Employee; contextOpen?: boolean; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void;
+function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selected, onSelect, onDecide, onHome, onNew, onProcedures }: {
+  lang: Lang; dept: Dept; user: Employee; contextOpen?: boolean; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void; onProcedures: () => void;
 }) {
   const [supportOpen, setSupportOpen] = useState(false);
+  const pendingCount = incidents.filter(item => item.status === 'pending').length;
   return (
     <div className={`dept-view ${contextOpen ? '' : 'context-collapsed'}`}>
       <div className="dept-list">
@@ -760,8 +761,8 @@ function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selec
           <p className="kicker">Tu Mut</p>
           <h1>{t(lang, 'mut.greeting')}, {user.name}.</h1>
           <p className="lede">Soy Mut.{dept.id}. {t(lang, 'mut.question')}</p>
-          <div className="welcome-summary"><b>{t(lang, 'mut.today')}</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · 1 espera tu OK</span></div>
-          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>{t(lang, 'mut.see')}</button><button onClick={() => setSupportOpen(true)}>Bandeja de soporte</button><button>{t(lang, 'mut.review')}</button></div>
+          <div className="welcome-summary"><b>{t(lang, 'mut.today')}</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · {pendingCount} {pendingCount === 1 ? 'espera' : 'esperan'} tu OK</span></div>
+          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>{t(lang, 'mut.see')}</button><button onClick={() => setSupportOpen(true)}>Bandeja de soporte</button><button onClick={onProcedures}>{t(lang, 'mut.review')}</button></div>
         </div>
       )}
       <aside className="context">
