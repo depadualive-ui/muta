@@ -9,8 +9,6 @@ jobs:
   build-and-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      MUTA_HOME: ${{ runner.temp }}/muta-ci
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -24,6 +22,9 @@ jobs:
       - run: pnpm build
       - run: pnpm audit --prod
       - name: Start API sidecar
+        env:
+          MUTA_HOME: ${{ runner.temp }}/muta-ci
+          MUTA_DATA: ${{ runner.temp }}/muta-data
         run: |
           nohup node server/index.mjs > "${{ runner.temp }}/muta-server.log" 2>&1 &
           for i in $(seq 1 30); do
