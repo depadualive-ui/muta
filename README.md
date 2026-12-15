@@ -51,6 +51,12 @@ El modelo **propone**; Muta **valida**. Si una incidencia de acceso/ERP/VPN lleg
 - Sin clave, la demo y la UI funcionan, pero clasificar/chat/compromisos devuelven un error explícito; no se simula la API.
 - Datos que se envían: los textos de la incidencia, conversación o correos que se incluyan en el prompt. No se envía la clave a terceros ni el sidecar expone `apiKey`.
 
+## Gmail y Calendar
+
+- El instalador privado de escritorio puede incluir `google-oauth.json` como recurso (`runtime/google-oauth.json`), de modo que Gmail/Calendar funcionan sin copiar archivos. El archivo está ignorado por Git y no se publica en el repositorio.
+- Para desarrollo o para usar otro cliente OAuth, coloca tu `google-oauth.json` en `%USERPROFILE%\.muta\google-oauth.json` (tiene prioridad sobre el recurso incluido).
+- La redirect URI registrada en Google Cloud es `http://127.0.0.1:4700/api/auth/google/callback`; si la app está en modo testing, añade tu cuenta como test user y habilita Gmail API + Google Calendar API.
+
 ## La demo pública
 
 `https://muta-demo.pages.dev/?demo=company`

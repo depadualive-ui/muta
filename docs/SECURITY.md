@@ -23,6 +23,7 @@ The public demo at `muta-demo.pages.dev` is different: it runs a synthetic API w
 - Tuki only requests Gmail/Calendar tools when the client sets `useGmail`/`useCalendar`; without them no mailbox or calendar context is fetched.
 - The DeepSeek API key is stored in `~/.muta/deepseek.json` encrypted with DPAPI (CurrentUser) on Windows; on non-Windows development builds it is plain JSON with `0600`. `GET /api/engine` never returns the key. The environment variable `DEEPSEEK_API_KEY`, if set, takes precedence.
 - Prompts are sent over HTTPS to `https://api.deepseek.com` (or `DEEPSEEK_BASE_URL`) with the bearer key. The key is not sent anywhere else.
+- Private desktop builds may bundle `runtime/google-oauth.json` (a desktop OAuth client configuration) as a Tauri resource; it is gitignored and never committed. A user-specific `~/.muta/google-oauth.json` takes precedence. The OAuth client secret in a desktop client is not treated as confidential by Google, but the private installer should still not be redistributed publicly.
 - JSON bodies are capped at 8 MiB and invalid JSON returns `400`.
 - Static file serving resolves paths and rejects anything outside `dist`, including symlink escapes.
 - Tauri has a Content Security Policy and its capability list is limited to `core:default`, notifications and `http://127.0.0.1:4700`.

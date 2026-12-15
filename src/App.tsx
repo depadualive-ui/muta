@@ -793,7 +793,7 @@ function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selec
 function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLang: (lang: Lang) => void; theme: 'light' | 'dark'; setTheme: (theme: 'light' | 'dark') => void; onLogin: (user: Employee) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [googleError, setGoogleError] = useState(() => new URLSearchParams(window.location.search).get('google') === 'error');
+  const [googleError, setGoogleError] = useState(() => ['error', 'config'].includes(new URLSearchParams(window.location.search).get('google') || ''));
   const [error, setError] = useState('');
   const [engineOpen, setEngineOpen] = useState(false);
   function submit(event: FormEvent) {
@@ -820,7 +820,7 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
             <button type="button" className="google-btn" onClick={() => { setGoogleError(false); window.location.assign('/api/auth/google/start'); }}>
               <span className="google-g">G</span>{lang === 'en' ? 'Continue with Google' : 'Continuar con Google'}
             </button>
-            {googleError && <p className="google-setup">{lang === 'en' ? 'Google sign-in failed. Check the OAuth client and redirect URI.' : 'No se pudo conectar con Google. Revisa el cliente OAuth y la URI de redirección.'}</p>}
+            {googleError && <p className="google-setup">{lang === 'en' ? 'Google sign-in failed. Check google-oauth.json, the OAuth client and the redirect URI.' : 'No se pudo conectar con Google. Revisa google-oauth.json, el cliente OAuth y la URI de redirección.'}</p>}
             <div className="demo-entry">
               <button type="button" className="demo-btn" onClick={() => window.location.assign('/?demo=company')}>{lang === 'en' ? 'Enter demo · fictional data' : 'Entrar en la demo · datos ficticios'}</button>
               <small>{lang === 'en' ? 'No Gmail or real account. Explore Mut and Tuki.' : 'Sin Gmail ni cuenta real. Explora Mut y Tuki.'}</small>

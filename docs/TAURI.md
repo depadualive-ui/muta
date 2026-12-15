@@ -2,7 +2,7 @@
 
 ## Instalador
 
-`src-tauri/target/release/bundle/nsis/Muta_1.0.8_x64-setup.exe` (~32 MB).
+`src-tauri/target/release/bundle/nsis/Muta_1.0.9_x64-setup.exe` (~32 MB).
 
 ## Qué incluye
 
@@ -10,6 +10,7 @@
 - Sidecar Node (`muta-server.exe`) con:
   - app estática;
   - motor DeepSeek API (`/api/classify`, `/api/tuki/chat`, `/api/engine`);
+  - opcionalmente `runtime/google-oauth.json` si existe en la raíz del repo en el momento de `prepare-sidecar` (build privado; nunca se commitea);
   - scheduler de jornada (`/api/desk`, `/api/schedule/status`).
 - El sidecar arranca al abrir y se apaga con la app.
 

@@ -75,7 +75,7 @@ function makeBriefing(items) {
 }
 
 
-const GOOGLE_FILE = process.env.GOOGLE_OAUTH_FILE || [path.join(ROOT, 'google-oauth.json'), path.join(MUTA_HOME, 'google-oauth.json')].find(file => fs.existsSync(file)) || path.join(MUTA_HOME, 'google-oauth.json');
+const GOOGLE_FILE = process.env.GOOGLE_OAUTH_FILE || [path.join(MUTA_HOME, 'google-oauth.json'), path.join(ROOT, 'google-oauth.json')].find(file => fs.existsSync(file)) || path.join(MUTA_HOME, 'google-oauth.json');
 const GOOGLE_SCOPES = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/gmail.compose', 'https://www.googleapis.com/auth/calendar.readonly'];
 const states = new Map();
 const sessions = new Map();
@@ -1174,6 +1174,10 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(302, { Location: `https://accounts.google.com/o/oauth2/v2/auth?${params}` });
         return res.end();
       } catch (error) {
+        if (!fs.existsSync(GOOGLE_FILE)) {
+          res.writeHead(302, { Location: '/?google=config' });
+          return res.end();
+        }
         return json(res, 503, { error: `Google OAuth no configurado: ${error.message}` });
       }
     }

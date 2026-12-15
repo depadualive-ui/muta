@@ -29,6 +29,15 @@ const triple = process.env.TAURI_ENV_TARGET_TRIPLE || 'x86_64-pc-windows-msvc';
 fs.copyFileSync(process.execPath, path.join(binDir, `muta-server-${triple}.exe`));
 fs.cpSync(dist, path.join(runtime, 'dist'), { recursive: true });
 if (fs.existsSync(path.join(root, 'plugins'))) fs.cpSync(path.join(root, 'plugins'), path.join(runtime, 'plugins'), { recursive: true });
+let bundledGoogleOAuth = false;
+const googleOAuthSource = path.join(root, 'google-oauth.json');
+const googleOAuthDest = path.join(runtime, 'google-oauth.json');
+if (fs.existsSync(googleOAuthSource)) {
+  fs.copyFileSync(googleOAuthSource, googleOAuthDest);
+  const googleMode = fs.statSync(googleOAuthDest).mode;
+  if (!(googleMode & 0o200)) fs.chmodSync(googleOAuthDest, googleMode | 0o200);
+  bundledGoogleOAuth = true;
+}
 
 const files = [];
 const walk = (dir) => { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, entry.name); if (entry.isDirectory()) walk(full); else files.push(path.relative(path.join(root, 'src-tauri'), full).replace(/\\/g, '/')); } };
@@ -41,6 +50,6 @@ for (const file of files) {
 }
 const configPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-config.bundle.resources = ['runtime/server.cjs', ...files];
+config.bundle.resources = ['runtime/server.cjs', ...(bundledGoogleOAuth ? ['runtime/google-oauth.json'] : []), ...files];
 fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n');
 console.log(`Sidecar listo en ${runtime}`);
