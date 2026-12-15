@@ -65,8 +65,17 @@ await check('health', async () => {
   const r = await call('/api/health');
   assert.equal(r.status, 200);
   assert.equal(r.body.ok, true);
-  assert.ok(r.body.model.includes('qwen'), 'modelo ausente');
-  return `${r.body.model} · ${r.ms} ms`;
+  assert.ok(r.body.model, 'modelo ausente');
+  return `${r.body.engine || '?'} · ${r.body.model} · ${r.ms} ms`;
+});
+
+await check('engine: estado público', async () => {
+  const r = await call('/api/engine');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.engine, 'deepseek');
+  assert.equal(typeof r.body.configured, 'boolean');
+  assert.ok(!('apiKey' in r.body), 'la API key no debe exponerse');
+  return `${r.body.model} · configurado=${r.body.configured} (${r.body.source})`;
 });
 
 await check('schedule: guardar y consultar', async () => {

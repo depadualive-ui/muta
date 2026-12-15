@@ -1,7 +1,7 @@
 # QA para la demo de Muta
 
-Fecha: 2026-12-11
-Entorno: build 1.0.5, Chromium/Edge, servidor aislado en `127.0.0.1:4701`.
+Fecha: 2026-12-15
+Entorno: build 1.0.8, Chromium/Edge, servidor aislado en `127.0.0.1:4701`.
 
 ## Resultado
 
@@ -16,23 +16,19 @@ Entorno: build 1.0.5, Chromium/Edge, servidor aislado en `127.0.0.1:4701`.
 | Bandeja de soporte | Pasa; el panel abre |
 | Incidencia ERP con IT | Pasa; Mut la enruta a IT y abre el detalle |
 | Botón Aprobar | Presente |
-| Chat de Tuki | Pasa; respuesta real con Qwen |
+| Chat de Tuki | Pasa; respuesta real con DeepSeek API (o error explícito sin clave) |
 | Chat personal con datos saneados | Pasa |
 | Móvil 390 px | Sin overflow (`scrollWidth = 390`) |
 
 ## Fallo encontrado
 
-El clasificador devolvió:
-
-```text
-Qwen 9B no disponible: fetch failed
-```
-
-No era un bug de Muta: **Ollama estaba parado**. Al arrancarlo, la clasificación volvió a funcionar.
+Si no hay clave de DeepSeek configurada, `/api/classify` y el chat devuelven un error explícito
+(«Falta la clave de DeepSeek…»); no se simula la respuesta. Configura la clave en el botón **Motor**
+o con `DEEPSEEK_API_KEY`. El motor local con Ollama solo se usa con `MUTA_ENGINE=ollama`.
 
 ## Condiciones para la demo
 
-1. **Ollama encendido** antes de abrir la app.
+1. **Clave de DeepSeek** configurada en **Motor** (o `DEEPSEEK_API_KEY`) y conexión a internet; si se usa `MUTA_ENGINE=ollama`, Ollama encendido.
 2. **Google vinculado** para la bandeja de soporte.
 3. **Gmail con etiqueta `soporte`** y correos dentro.
 4. **`gmail.compose`** concedido para crear el borrador; si no, devuelve `403`.
@@ -48,7 +44,7 @@ No era un bug de Muta: **Ollama estaba parado**. Al arrancarlo, la clasificació
 
 ## Veredicto
 
-La app es **fiable para una demo controlada** si se preparan Ollama, Google, etiqueta y permisos. No la presentaría como un producto listo para producción sin esos pasos.
+La app es **fiable para una demo controlada** si se preparan clave de DeepSeek (o Ollama), Google, etiqueta y permisos. No la presentaría como un producto listo para producción sin esos pasos.
 
 ## Modo demo ficticio
 

@@ -1,6 +1,8 @@
 # Security notes
 
-Muta is a local-first desktop app and a portfolio case study, not a multi-tenant SaaS.
+Muta is a local desktop app and a portfolio case study, not a multi-tenant SaaS. By default the
+LLM engine is the **DeepSeek API** (HTTPS); an optional local engine uses Ollama when
+`MUTA_ENGINE=ollama`.
 
 ## Threat model
 
@@ -19,10 +21,12 @@ The public demo at `muta-demo.pages.dev` is different: it runs a synthetic API w
 - Browser requests marked `Sec-Fetch-Site: cross-site` are rejected for `/api/*` (the Google OAuth callback is the only exception).
 - MCP permission identities are derived on the server from the linked session (or `local`), never from a client-supplied `userId`; the policy is re-checked when an approved tool is called.
 - Tuki only requests Gmail/Calendar tools when the client sets `useGmail`/`useCalendar`; without them no mailbox or calendar context is fetched.
+- The DeepSeek API key is stored in `~/.muta/deepseek.json` encrypted with DPAPI (CurrentUser) on Windows; on non-Windows development builds it is plain JSON with `0600`. `GET /api/engine` never returns the key. The environment variable `DEEPSEEK_API_KEY`, if set, takes precedence.
+- Prompts are sent over HTTPS to `https://api.deepseek.com` (or `DEEPSEEK_BASE_URL`) with the bearer key. The key is not sent anywhere else.
 - JSON bodies are capped at 8 MiB and invalid JSON returns `400`.
 - Static file serving resolves paths and rejects anything outside `dist`, including symlink escapes.
 - Tauri has a Content Security Policy and its capability list is limited to `core:default`, notifications and `http://127.0.0.1:4700`.
-- The public demo is marked **MODO DEMO · DATOS FICTICIOS** and does not call Ollama or Gmail.
+- The public demo is marked **MODO DEMO · DATOS FICTICIOS** and does not call DeepSeek, Ollama or Gmail.
 
 ## Known limits
 
@@ -32,6 +36,8 @@ The public demo at `muta-demo.pages.dev` is different: it runs a synthetic API w
 - Google OAuth in this prototype is a testing client; external users need to be added as test users or the app needs Google verification.
 - The public demo is intentionally simulated; it does not prove model quality or Gmail integration by itself.
 - The Windows installer is not code-signed in this prototype.
+- With the default DeepSeek engine, incident texts, chat messages and any mail/calendar context included in the prompt leave the machine and are processed by DeepSeek. The local model-first privacy model only applies with `MUTA_ENGINE=ollama`; data-minimisation and a provider/DPA review are required before real company data.
+- Vision with DeepSeek depends on the configured model supporting image input; otherwise the API returns an explicit error.
 
 ## Secrets
 

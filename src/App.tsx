@@ -214,6 +214,7 @@ export default function App() {
   const [chatAgent, setChatAgent] = useState<ChatAgent>('tuki');
   const [newOpen, setNewOpen] = useState(false);
   const [toast, setToast] = useState('');
+  const [engineOpen, setEngineOpen] = useState(false);
 
   useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
   useEffect(() => {
@@ -327,7 +328,7 @@ export default function App() {
   }
 
   function createIncident(title: string, description: string, remote?: RemoteClassification) {
-    const c = remote ? { dept: remote.department, confidence: remote.confidence, procedure: remote.procedure, procedureVersion: remote.model || 'qwen9b', reason: remote.reason, steps: remote.steps, alternative: undefined } : classify(title, description);
+    const c = remote ? { dept: remote.department, confidence: remote.confidence, procedure: remote.procedure, procedureVersion: remote.model || 'deepseek', reason: remote.reason, steps: remote.steps, alternative: undefined } : classify(title, description);
     const incident: Incident = { id: `inc_${Date.now()}`, title, description, system: 'Manual', ...c, evidence: ['Entrada manual', 'Sin evidencia de sistema todavía'], proposal: c.dept ? 'Revisar la incidencia y confirmar el procedimiento antes de actuar.' : 'Pedir más datos antes de enrutar.', status: 'pending', sla: '—', createdAt: Date.now() };
     setState(prev => ({ ...prev, incidents: [incident, ...prev.incidents], audits: [`${new Date().toLocaleString('es-ES')} · Mut.infra · Incidencia recibida · ${title}`, ...prev.audits] }));
     if (c.dept) void fetch('/api/mut/assignments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, description, dept: c.dept, system: incident.system, procedure: c.procedure, confidence: c.confidence, reason: c.reason, steps: c.steps, actor: 'Mut.infra' }) }).then(response => response.ok ? response.json() : null).then(data => { if (data?.assignment?.id) localStorage.setItem(`muta-v2-mut-${incident.id}`, data.assignment.id); }).catch(() => {});
@@ -375,7 +376,7 @@ export default function App() {
 
       <main className="main">
         <header className="top">
-          <div className="top-tools"><button onClick={() => setRailCollapsed(value => !value)} title="Mostrar u ocultar panel izquierdo">☰</button><button onClick={() => setContextCollapsed(value => !value)} title="Mostrar u ocultar panel derecho">▥</button></div>
+          <div className="top-tools"><button onClick={() => setRailCollapsed(value => !value)} title="Mostrar u ocultar panel izquierdo">☰</button><button onClick={() => setContextCollapsed(value => !value)} title="Mostrar u ocultar panel derecho">▥</button><button onClick={() => setEngineOpen(true)} title="Motor DeepSeek">Motor</button></div>
           <span>Muta <b>/</b> {page === 'home' ? 'Mapa de agentes' : `${dept.name} · Mut`}</span>
           {googleProfile ? <span className="google-link"><b>Google vinculado</b><small>{googleProfile.email}</small><button onClick={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleProfile(null); }}>Desvincular</button></span> : <button className="google-link" onClick={() => window.location.assign('/api/auth/google/start')}>Vincular Google</button>}
         </header>
@@ -432,6 +433,7 @@ export default function App() {
       {tuki && <TukiOverlay lang={lang} user={user} dock briefing={briefing} initialAgent={chatAgent} allowMut department={user.deptId} useGmail={Boolean(googleProfile)} useCalendar={Boolean(googleProfile)} onSleep={enterSleep} onClose={() => { setTuki(false); localStorage.removeItem(`muta-v2-briefing-${user.id}`); setBriefing([]); void fetch('/api/briefing/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user: user.id }) }).catch(() => {}); }} />}
       {intro && <TukiIntro lang={lang} user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident lang={lang} onClose={() => setNewOpen(false)} onCreate={createIncident} />}
+      {engineOpen && <EnginePanel onClose={() => setEngineOpen(false)} />}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
@@ -447,6 +449,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   const [conflictWarning, setConflictWarning] = useState('');
   const [connections, setConnections] = useState<{ google: string; gmail: boolean; calendar: boolean; calendarError?: string } | null>(null);
   const [notifications, setNotifications] = useState<string>(() => typeof Notification !== 'undefined' ? Notification.permission : 'unsupported');
+  const [engineOpen, setEngineOpen] = useState(false);
   useEffect(() => { if (chatOpen) setTimeout(() => document.querySelector('.inline-chat')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50); }, [chatOpen]);
   useEffect(() => { fetch('/api/tuki/briefing').then(response => response.ok ? response.json() : null).then(data => { if (data?.lines) setBriefing(data.lines); }).catch(() => {}); }, []);
   useEffect(() => { fetch('/api/tuki/commitments').then(response => response.ok ? response.json() : null).then(data => { if (data?.commitments) setCommitments(data.commitments); }).catch(() => {}); }, []);
@@ -548,7 +551,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   }
   return (
     <div className="personal-desk">
-      <div className="personal-top"><span className="word">muta<span>.</span></span><span>Cuenta personal · Tuki</span></div>
+      <div className="personal-top"><span className="word">muta<span>.</span></span><span>Cuenta personal · Tuki</span><span className="prefs"><button type="button" onClick={() => setEngineOpen(true)}>Motor</button></span></div>
       <main className="personal-main">
         {conflictWarning && <div className="conflict-warning"><b>⚠ Agenda</b><span>{conflictWarning}</span><button onClick={() => { void loadReview('calendar'); setConflictWarning(''); }}>Ver agenda</button><button onClick={() => setConflictWarning('')}>Cerrar</button></div>}
         <p className="kicker">Tuki · Correo personal</p>
@@ -585,6 +588,7 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
       </main>
       {!chatOpen && <BottomChatBar lang={lang} allowMut={false} onOpen={(next) => { setChatAgent(next); setChatOpen(true); }} />}
       {chatOpen && <div className="inline-chat"><TukiOverlay lang={lang} user={{ name: user.name, id: user.id }} briefing={[]} useGmail useCalendar inline initialAgent={chatAgent} allowMut={false} onClose={() => setChatOpen(false)} /></div>}
+      {engineOpen && <EnginePanel onClose={() => setEngineOpen(false)} />}
     </div>
   );
 }
@@ -791,6 +795,7 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
   const [password, setPassword] = useState('');
   const [googleError, setGoogleError] = useState(() => new URLSearchParams(window.location.search).get('google') === 'error');
   const [error, setError] = useState('');
+  const [engineOpen, setEngineOpen] = useState(false);
   function submit(event: FormEvent) {
     event.preventDefault();
     const match = USERS.find(user => user.email.toLowerCase() === email.trim().toLowerCase() && user.password === password);
@@ -800,7 +805,7 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
   }
   return (
     <div className="login">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span className="prefs"><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{t(lang, 'lang.en')}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? t(lang, 'theme.light') : t(lang, 'theme.dark')}</button><span>{t(lang, 'app.access')} · Aurora Suministros</span></span></div>
+      <div className="onboard-top"><span className="word">muta<span>.</span></span><span className="prefs"><button type="button" onClick={() => setEngineOpen(true)}>Motor</button><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{t(lang, 'lang.en')}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? t(lang, 'theme.light') : t(lang, 'theme.dark')}</button><span>{t(lang, 'app.access')} · Aurora Suministros</span></span></div>
       <div className="login-body login-solo">
         <div>
           <p className="kicker">{t(lang, 'login.kicker')}</p>
@@ -825,6 +830,7 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
         </div>
 
       </div>
+      {engineOpen && <EnginePanel onClose={() => setEngineOpen(false)} />}
     </div>
   );
 }
@@ -1037,7 +1043,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   const [memoryReady, setMemoryReady] = useState(false);
   const [modelMode, setModelMode] = useState<'text' | 'vision'>('text');
   const threadRef = useRef<HTMLDivElement>(null);
-  const [usage, setUsage] = useState<{ model: string; tokens_per_second: number | null; eval_ms: number } | null>(null);
+  const [usage, setUsage] = useState<{ engine?: string; model: string; tokens?: number; prompt_tokens?: number; completion_tokens?: number; tokens_per_second?: number | null; eval_ms?: number | null } | null>(null);
   const [attachments, setAttachments] = useState<{ name: string; type: string; text: string; kind: 'text' | 'image' | 'pdf' | 'file'; base64?: string; images?: string[]; preview?: string }[]>([]);
   const [recording, setRecording] = useState(false);
   const [dictating, setDictating] = useState(false);
@@ -1151,7 +1157,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
   return (
     <div className={`tuki-overlay ${inline ? 'inline' : ''}`} onClick={onClose}>
       <aside className={`tuki-panel ${dock ? 'dock' : ''} ${inline ? 'inline' : ''}`} onClick={event => event.stopPropagation()}>
-        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>{agent === 'mut' ? 'Mut' : 'Tuki'}</b><span>{agent === 'mut' ? `Mut.${department}` : (lang === 'en' ? 'Personal assistant' : 'Asistente personal')} · {user.name}</span></div><div className="agent-switch"><button className={agent === 'tuki' ? 'active' : ''} onClick={() => { setAgent('tuki'); setMessages([{ role: 'assistant', content: greeting('tuki') }]); }}>Tuki</button><button className={agent === 'mut' ? 'active' : ''} disabled={!allowMut} onClick={() => { setAgent('mut'); setMessages([{ role: 'assistant', content: greeting('mut') }]); }}>Mut</button></div><i>{lang === 'en' ? 'local only' : 'solo local'}</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
+        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>{agent === 'mut' ? 'Mut' : 'Tuki'}</b><span>{agent === 'mut' ? `Mut.${department}` : (lang === 'en' ? 'Personal assistant' : 'Asistente personal')} · {user.name}</span></div><div className="agent-switch"><button className={agent === 'tuki' ? 'active' : ''} onClick={() => { setAgent('tuki'); setMessages([{ role: 'assistant', content: greeting('tuki') }]); }}>Tuki</button><button className={agent === 'mut' ? 'active' : ''} disabled={!allowMut} onClick={() => { setAgent('mut'); setMessages([{ role: 'assistant', content: greeting('mut') }]); }}>Mut</button></div><i>DeepSeek API</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
           <div className="chat-thread" ref={threadRef}>
@@ -1166,7 +1172,7 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
         <div className="dsh-composer">
           {attachments.length > 0 && <div className="attachment-row">{attachments.map(item => <span key={item.name}>{item.preview && <img src={item.preview} alt="" />}{item.name}<button onClick={() => setAttachments(previous => previous.filter(file => file.name !== item.name))}>×</button></span>)}</div>}
           <div className="dsh-inputrow"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Send a message or attach a file…' : 'Envía un mensaje o adjunta un archivo…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
-          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><div className="model-picker" role="group" aria-label="Modelo de la conversación"><span className="model-label">Modelo</span><button aria-pressed={modelMode === 'text'} className={modelMode === 'text' ? 'active' : ''} onClick={() => setModelMode('text')}>Texto</button><button aria-pressed={modelMode === 'vision'} className={modelMode === 'vision' ? 'active' : ''} onClick={() => setModelMode('vision')}>Visión</button></div>{usage && <span className="model-usage">{usage.tokens_per_second ? `${usage.tokens_per_second} tok/s` : 'local'} · {usage.eval_ms} ms</span>}</div>
+          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><div className="model-picker" role="group" aria-label="Modelo de la conversación"><span className="model-label">Modelo</span><button aria-pressed={modelMode === 'text'} className={modelMode === 'text' ? 'active' : ''} onClick={() => setModelMode('text')}>Texto</button><button aria-pressed={modelMode === 'vision'} className={modelMode === 'vision' ? 'active' : ''} onClick={() => setModelMode('vision')}>Visión</button></div>{usage && <span className="model-usage">{usage.engine === 'deepseek' ? `DeepSeek · ${usage.tokens ?? 0} tok` : `${usage.tokens_per_second ? `${usage.tokens_per_second} tok/s` : 'local'} · ${usage.eval_ms ?? 0} ms`}</span>}</div>
           <input ref={fileRef} type="file" accept="image/*,.pdf,.txt,.md,.json,.csv,.log" multiple hidden onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} />
         </div>
       </aside>
@@ -1190,7 +1196,7 @@ function NewIncident({ lang, onClose, onCreate }: { lang: Lang; onClose: () => v
     try {
       const response = await fetch('/api/classify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), description: description.trim() }) });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Qwen 9B no disponible.');
+      if (!response.ok) throw new Error(data.error || 'DeepSeek no disponible.');
       onCreate(title.trim(), description.trim(), data);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo clasificar.');
@@ -1201,12 +1207,72 @@ function NewIncident({ lang, onClose, onCreate }: { lang: Lang; onClose: () => v
   return (
     <div className="modal-scrim" onClick={onClose}>
       <form className="modal" onClick={event => event.stopPropagation()} onSubmit={submit}>
-        <p className="kicker">Mut.infra · Qwen 9B local</p><h2>{lang === 'en' ? 'New incident' : 'Nueva incidencia'}</h2><p className="fine">{lang === 'en' ? 'Mut.infra classifies it with the local model and routes it to the department. It does not invent the department.' : 'Mut.infra la clasifica con el modelo local y la enruta al departamento. No se inventa el departamento.'}</p>
+        <p className="kicker">Mut.infra · DeepSeek API</p><h2>{lang === 'en' ? 'New incident' : 'Nueva incidencia'}</h2><p className="fine">{lang === 'en' ? 'Mut.infra classifies it with DeepSeek and routes it to the department. It does not invent the department.' : 'Mut.infra la clasifica con DeepSeek y la enruta al departamento. No se inventa el departamento.'}</p>
         <label>{lang === 'en' ? 'Title' : 'Título'}<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
         <label>{lang === 'en' ? 'Description' : 'Descripción'}<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
         {error && <p className="login-error">{error}</p>}
-        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? (lang === 'en' ? 'Qwen 9B classifying…' : 'Qwen 9B clasificando…') : (lang === 'en' ? 'Classify and create' : 'Clasificar y crear')}</button><button type="button" onClick={onClose}>{lang === 'en' ? 'Cancel' : 'Cancelar'}</button></div>
-        <small className="fine">Modelo local: qwen3.5:9b Q4_K_M · sin nube.</small>
+        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? (lang === 'en' ? 'DeepSeek classifying…' : 'DeepSeek clasificando…') : (lang === 'en' ? 'Classify and create' : 'Clasificar y crear')}</button><button type="button" onClick={onClose}>{lang === 'en' ? 'Cancel' : 'Cancelar'}</button></div>
+        <small className="fine">Motor: API de DeepSeek · clave y modelo en «Motor».</small>
+      </form>
+    </div>
+  );
+}
+
+type EngineInfo = { engine: string; configured: boolean; source: string; model: string; visionModel?: string | null; baseUrl: string; envKey?: boolean; storedKey?: boolean };
+
+function EnginePanel({ onClose }: { onClose: () => void }) {
+  const [apiKey, setApiKey] = useState('');
+  const [model, setModel] = useState('deepseek-chat');
+  const [info, setInfo] = useState<EngineInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  function applyInfo(data: EngineInfo) { setInfo(data); if (data.model) setModel(data.model); }
+  useEffect(() => {
+    fetch('/api/engine').then(response => response.ok ? response.json() : Promise.reject()).then(applyInfo).catch(() => setError('No se pudo leer la configuración del motor.'));
+  }, []);
+  async function save() {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/engine', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey, model }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo guardar.');
+      applyInfo(data);
+      setApiKey('');
+      setMessage(data.configured ? `Motor guardado · ${data.model}` : 'Guardado, pero falta la API key de DeepSeek.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo guardar.');
+    } finally { setBusy(false); }
+  }
+  async function test() {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const response = await fetch('/api/engine/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ apiKey: apiKey || undefined, model }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'No se pudo probar la conexión.');
+      const detail = data.modelAvailable === false ? ` (el modelo ${data.model} no aparece en /models)` : '';
+      setMessage(`Conexión OK con DeepSeek · ${data.models?.length || 0} modelos disponibles${detail}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo probar la conexión.');
+    } finally { setBusy(false); }
+  }
+  const sourceLabel = info?.source === 'env' ? 'variable de entorno DEEPSEEK_API_KEY' : info?.source === 'file' ? 'clave guardada cifrada en este equipo' : 'sin clave';
+  return (
+    <div className="modal-scrim" onClick={onClose}>
+      <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); void save(); }}>
+        <p className="kicker">Motor · DeepSeek API</p>
+        <h2>Conectar DeepSeek</h2>
+        <p className="fine">La clasificación, el chat de Tuki/Mut y los compromisos usan la API de DeepSeek. La clave se guarda cifrada con DPAPI en este equipo y nunca se devuelve al navegador.</p>
+        <p className="fine">Estado: {info ? (info.configured ? `configurado · ${sourceLabel}` : 'sin configurar') : 'cargando…'} · Modelo: {info?.model || '—'} · URL: {info?.baseUrl || '—'}</p>
+        <label>API key<input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder={info?.configured ? 'Déjala vacía para conservar la actual' : 'sk-…'} autoComplete="off" /></label>
+        <label>Modelo<input value={model} onChange={event => setModel(event.target.value)} placeholder="deepseek-chat" /></label>
+        {message && <p className="fine">{message}</p>}
+        {error && <p className="login-error">{error}</p>}
+        <div className="modal-actions">
+          <button className="primary" type="submit" disabled={busy}>{busy ? '…' : 'Guardar'}</button>
+          <button type="button" onClick={() => void test()} disabled={busy}>Probar conexión</button>
+          <button type="button" onClick={onClose}>Cerrar</button>
+        </div>
       </form>
     </div>
   );

@@ -1,120 +1,34 @@
-# Model router local
+# Motor de modelos
 
-## Modelos
+Muta usa un motor LLM configurable. El valor por defecto es la **API de DeepSeek**; el motor
+local con Ollama sigue disponible para desarrollo con `MUTA_ENGINE=ollama`.
 
-| Rol | Modelo |
-|---|---|
-| Texto | `qwen3.5:9b-unsloth-q4_k_m` |
-| Fallback | `qwen3.5:4b` |
-| Visión | `qwen2.5vl:7b` |
+## Modos
 
-## Reglas
+| Motor | Variables | Notas |
+|---|---|---|
+| DeepSeek API (por defecto) | `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL` (por defecto `deepseek-chat`), `DEEPSEEK_VISION_MODEL`, `DEEPSEEK_BASE_URL` | HTTPS a `https://api.deepseek.com/chat/completions`, formato OpenAI-compatible y `response_format: json_object` para clasificación/compromisos |
+| Ollama local (opcional) | `MUTA_ENGINE=ollama`, `OLLAMA_URL`, `LOCAL_MODEL`, `LOCAL_FALLBACK`, `LOCAL_VISION` | `qwen3.5:9b-unsloth-q4_k_m` texto, `qwen3.5:4b` fallback, `qwen2.5vl:7b` visión |
 
-1. Se elige el modelo por tarea.
-2. Si el modelo principal no está instalado, se usa el fallback.
-3. Antes de cargar uno, se descargan los demás.
-4. Solo un modelo generativo cargado a la vez.
-5. Cada llamada devuelve métricas.
+## Configurar DeepSeek
 
-## API
+- Desde la app: botón **Motor** → API key + modelo → **Guardar** / **Probar conexión**.
+- La clave se guarda en `%USERPROFILE%\.muta\deepseek.json` cifrada con DPAPI (Windows).
+- `DEEPSEEK_API_KEY` en el entorno tiene prioridad sobre la clave guardada.
+- `GET /api/engine` devuelve estado/modelo/URL sin la clave; `POST /api/engine` guarda;
+  `POST /api/engine/test` valida contra `GET /models` (no gasta tokens de chat).
 
-```http
-GET  /api/models/status
-POST /api/models/router
-POST /api/models/unload
-```
+## Rutas que usan el motor
 
-### Router
+- `POST /api/classify`: incidencia → `{department, procedure, confidence, reason, steps}`.
+- `POST /api/tuki/chat`: chat de Tuki/Mut con herramientas de solo lectura opcionales.
+- `GET /api/tuki/commitments`: extracción de compromisos con reglas + modelo.
+- El borrador de soporte (`/draft`) usa el chat del modelo para redactar.
+- `GET /api/health`, `GET /api/models/status`, `POST /api/models/router` y
+  `POST /api/models/unload` informan del motor activo.
 
-```json
-{ "task": "text" }
-```
+## Privacidad
 
-o:
-
-```json
-{ "task": "vision" }
-```
-
-### Estado
-
-```json
-{
-  "text": "qwen3.5:9b-unsloth-q4_k_m",
-  "fallback": "qwen3.5:4b",
-  "vision": "qwen2.5vl:7b",
-  "installed": ["..."],
-  "loaded": [],
-  "lastRun": {
-    "model": "qwen3.5:9b-unsloth-q4_k_m",
-    "tokens": 11,
-    "eval_ms": 263,
-    "tokens_per_second": 41.8
-  }
-}
-```
-
-## Medición real
-
-Prueba en la RTX 4060:
-
-```text
-modelo: qwen3.5:9b-unsloth-q4_k_m
-tokens: 11
-eval: 263 ms
-tokens/s: 41.8
-carga: 3,2 s
-```
-
-## Límites
-
-- 8 GB de VRAM.
-- No cargar texto y visión a la vez.
-- Contexto 4k.
-- La carga inicial tarda varios segundos.
-- El router descarga el modelo anterior, pero no fuerza la carga del nuevo hasta la llamada.
-
-
-## UI
-
-El composer de Tuki tiene selector **Texto / Visión**.
-
-- Elige el modelo por conversación.
-- Tras cada respuesta muestra tokens/s y ms.
-- Texto: Qwen 9B.
-- Visión: Qwen2.5-VL.
-- El router descarga el modelo anterior.
-
-Prueba real:
-
-```text
-Texto: 42,6 tok/s · 282 ms
-Visión: 58 tok/s
-```
-
-
-## Imágenes y PDF
-
-- Las imágenes se redimensionan a 1280 px y se envían a Qwen2.5-VL.
-- El router cambia automáticamente a visión si hay imagen.
-- Los PDF se procesan en el navegador con `pdfjs-dist`.
-- Se extraen hasta 5 páginas y 8.000 caracteres.
-- Un PDF escaneado se renderiza a imagen y lo lee Qwen2.5-VL.
-- Hasta 3 páginas por PDF.
-
-Prueba real:
-
-```text
-Imagen: 48,1 tok/s · 790 ms
-Modelo: qwen2.5vl:7b
-```
-
-
-Prueba de PDF escaneado:
-
-```text
-preview: sí
-modelo: qwen2.5vl:7b
-49,4 tok/s · 1336 ms
-resultado: factura de Nortena Suministros, total 1.210,00 EUR
-```
+Con DeepSeek, los textos enviados al modelo (título/descripción de incidencia, mensajes de chat y
+contexto de correo/agenda incluido en el prompt) salen del equipo por HTTPS. Con
+`MUTA_ENGINE=ollama` el procesamiento es local. No se simula respuesta en ninguno de los dos.

@@ -1,12 +1,12 @@
 # Muta
 
-**Un caso de estudio de IA local: dos agentes, una frontera clara y una decisión humana.**
+**Un caso de estudio de IA y agentes: dos agentes, una frontera clara y una decisión humana.**
 
-Muta es una webapp local-first para delegar trabajo recurrente. `Mut` es el agente de la empresa y prepara casos con evidencia. `Tuki` es el asistente personal y solo accede a correo/agenda con permiso. No comparten datos.
+Muta es una webapp para delegar trabajo recurrente. `Mut` es el agente de la empresa y prepara casos con evidencia. `Tuki` es el asistente personal y solo accede a correo/agenda con permiso. No comparten datos.
 
 - Landing: **https://substanze.ai**
 - Demo pública: **https://muta-demo.pages.dev/?demo=company**
-- App local real: Tauri + sidecar Node + Ollama
+- App local real: Tauri + sidecar Node + **DeepSeek API** (Ollama local opcional)
 
 > La demo pública usa una API simulada con datos ficticios para que cualquiera pueda probar el flujo sin Gmail, sin claves y sin GPU. El código del servidor real y la integración local también están en este repositorio.
 
@@ -15,9 +15,8 @@ Muta es una webapp local-first para delegar trabajo recurrente. `Mut` es el agen
 ## Qué demuestra
 
 - Arquitectura de agentes con límites explícitos entre empresa y persona.
-- Clasificación con **Qwen 3.5 9B** local y salida JSON estructurada.
+- **Motor LLM configurable**: DeepSeek API por defecto (OpenAI-compatible, `chat/completions`) con salida JSON estructurada; Ollama local disponible con `MUTA_ENGINE=ollama`.
 - Reglas híbridas que corrigen al modelo cuando la clasificación no cuadra.
-- **Qwen2.5-VL 7B** probado con extracción de documentos.
 - Tauri 2 + sidecar Node + React/Vite.
 - Bandeja de soporte Gmail con aprobación humana y borradores, nunca envío automático.
 - Scheduler, briefing y memoria local.
@@ -30,18 +29,27 @@ React + Vite
    │
    ├── Tauri (Windows)
    │     └── sidecar Node :4700
-   │           ├── /api/classify   → Qwen 3.5 9B
+   │           ├── /api/classify   → DeepSeek API
+   │           ├── /api/tuki/chat  → DeepSeek API
    │           ├── /api/mut/*      → asignaciones y auditoría
    │           ├── /api/support/*  → Gmail + aprobación
    │           ├── /api/tuki/*     → correo, agenda, briefing
+   │           ├── /api/engine     → clave/modelo del motor (cifrada con DPAPI)
    │           └── /api/memory     → memoria local
    │
-   └── Ollama :11434
-         ├── qwen3.5:9b-unsloth-q4_k_m
-         └── qwen2.5vl:7b
+   └── https://api.deepseek.com  (por defecto)
+       (opcional: Ollama local con MUTA_ENGINE=ollama)
 ```
 
 El modelo **propone**; Muta **valida**. Si una incidencia de acceso/ERP/VPN llega como RRHH, una regla la corrige a IT y deja el motivo. El modelo no ejecuta permisos ni envía correos.
+
+## El motor: DeepSeek API
+
+- En la app, botón **Motor** (login y cabecera): pega la API key, elige modelo (`deepseek-chat` por defecto) y pulsa **Probar conexión**.
+- La clave se guarda en `%USERPROFILE%\.muta\deepseek.json` cifrada con DPAPI (usuario de Windows) y nunca se devuelve al navegador.
+- Alternativa: variable de entorno `DEEPSEEK_API_KEY` (tiene prioridad) y opcionales `DEEPSEEK_MODEL`, `DEEPSEEK_VISION_MODEL`, `DEEPSEEK_BASE_URL`.
+- Sin clave, la demo y la UI funcionan, pero clasificar/chat/compromisos devuelven un error explícito; no se simula la API.
+- Datos que se envían: los textos de la incidencia, conversación o correos que se incluyan en el prompt. No se envía la clave a terceros ni el sidecar expone `apiKey`.
 
 ## La demo pública
 
@@ -55,7 +63,7 @@ Es una demo interactiva de la interfaz y del flujo:
 - Aprobación y borrador de respuesta.
 - Aviso visible: **MODO DEMO · DATOS FICTICIOS**.
 
-La API de esa demo está simulada en `_worker.js`. No usa Ollama, Gmail ni credenciales. Sirve para enseñar el producto sin depender de una máquina encendida.
+La API de esa demo está simulada en `_worker.js`. No usa DeepSeek, Gmail ni credenciales. Sirve para enseñar el producto sin depender de una máquina encendida.
 
 ## App local
 
@@ -63,22 +71,18 @@ La API de esa demo está simulada en `_worker.js`. No usa Ollama, Gmail ni crede
 
 - Node 20+
 - pnpm
-- Ollama
-- Modelo de texto:
-
-```bash
-ollama pull qwen3.5:9b-unsloth-q4_k_m
-```
+- Una API key de DeepSeek
+- Ollama solo si se usa el motor local opcional (`MUTA_ENGINE=ollama`)
 
 ### Desarrollo
 
 ```bash
 pnpm install
 pnpm build
-pnpm start
+DEEPSEEK_API_KEY=sk-... pnpm start
 ```
 
-Abre `http://127.0.0.1:4700/`.
+Abre `http://127.0.0.1:4700/`. Sin variable de entorno, configura la clave desde el botón **Motor**.
 
 ### Tauri
 
@@ -107,7 +111,8 @@ También existe el acceso `?demo=company` y `?demo=1` para la demo ficticia.
 - Sin SSO, base de datos ni multiusuario real.
 - Sin RAG de procedimientos.
 - Sin conectores ERP.
-- La visión está probada, no integrada en toda la UI.
+- El motor por defecto requiere internet y clave de DeepSeek; el modo local con Ollama es opcional y depende de VRAM/disco.
+- Visión: solo si el modelo de DeepSeek configurado o el modelo local la soportan.
 - El bilingüe es parcial.
 - Sin evaluación sistemática todavía.
 
@@ -117,7 +122,9 @@ Seguridad y límites: [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Privacidad
 
-- Los modelos reales corren en local.
+- Por defecto, las peticiones de IA (clasificación, chat, compromisos) salen a la API de DeepSeek por HTTPS.
+- Gmail/Calendar solo se consultan si el usuario vincula Google y lo pide en el chat; el correo/agenda no se envía a DeepSeek salvo como contexto dentro del prompt cuando se usa esa herramienta.
+- La clave de DeepSeek se guarda cifrada con DPAPI en Windows.
 - No se suben correos, sesiones de Google ni claves al repositorio.
 - `.env`, `google-oauth.json`, sesiones y binarios están ignorados.
 - La demo pública no contiene datos reales.

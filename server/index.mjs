@@ -23,6 +23,10 @@ const DATA_DIR = process.env.MUTA_DATA || path.join(os.homedir(), '.muta-v2');
 const SCHEDULES_FILE = path.join(DATA_DIR, 'schedules.json');
 const BRIEFINGS_FILE = path.join(DATA_DIR, 'briefings.json');
 const MUTA_HOME = process.env.MUTA_HOME || path.join(os.homedir(), '.muta');
+const DEEPSEEK_FILE = path.join(MUTA_HOME, 'deepseek.json');
+const DEEPSEEK_DEFAULT_BASE = 'https://api.deepseek.com';
+const DEEPSEEK_DEFAULT_MODEL = 'deepseek-chat';
+let deepseekStoredCache = null;
 const HOME_SKILLS = path.join(MUTA_HOME, 'skills');
 const PROJECT_SKILLS = path.join(ROOT, '.agents', 'skills');
 const HOME_PLUGINS = path.join(MUTA_HOME, 'plugins');
@@ -95,6 +99,135 @@ function protectSecret(text) {
 
 function unprotectSecret(cipherBase64) {
   return Buffer.from(dpapiTransform('Unprotect', cipherBase64), 'base64').toString('utf8');
+}
+
+function activeEngine() {
+  return String(process.env.MUTA_ENGINE || 'deepseek').trim().toLowerCase() === 'ollama' ? 'ollama' : 'deepseek';
+}
+
+function readDeepSeekStored() {
+  if (deepseekStoredCache) return deepseekStoredCache;
+  let data = {};
+  try {
+    const raw = fs.readFileSync(DEEPSEEK_FILE, 'utf8');
+    data = JSON.parse(raw.replace(/^\uFEFF/, ''));
+    if (data && data.format === SESSION_ENVELOPE) {
+      if (process.platform !== 'win32') throw new Error('configuración de DeepSeek cifrada fuera de Windows');
+      data = JSON.parse(unprotectSecret(data.data));
+    }
+  } catch { data = {}; }
+  deepseekStoredCache = data && typeof data === 'object' ? data : {};
+  return deepseekStoredCache;
+}
+
+function writeDeepSeekStored(data) {
+  fs.mkdirSync(MUTA_HOME, { recursive: true });
+  const payload = JSON.stringify(data, null, 2);
+  if (process.platform === 'win32') {
+    fs.writeFileSync(DEEPSEEK_FILE, JSON.stringify({ format: SESSION_ENVELOPE, data: protectSecret(payload) }, null, 2), { mode: 0o600 });
+  } else {
+    fs.writeFileSync(DEEPSEEK_FILE, payload, { mode: 0o600 });
+  }
+  try { fs.chmodSync(DEEPSEEK_FILE, 0o600); } catch { /* Windows usa DPAPI */ }
+  deepseekStoredCache = null;
+}
+
+function getEngineConfig() {
+  const stored = readDeepSeekStored();
+  const envKey = String(process.env.DEEPSEEK_API_KEY || '').trim();
+  const storedKey = typeof stored.apiKey === 'string' ? stored.apiKey.trim() : '';
+  const apiKey = envKey || storedKey;
+  const source = envKey ? 'env' : storedKey ? 'file' : 'none';
+  const model = String(process.env.DEEPSEEK_MODEL || stored.model || DEEPSEEK_DEFAULT_MODEL).trim() || DEEPSEEK_DEFAULT_MODEL;
+  const visionModel = String(process.env.DEEPSEEK_VISION_MODEL || stored.visionModel || '').trim();
+  const baseUrl = String(process.env.DEEPSEEK_BASE_URL || stored.baseUrl || DEEPSEEK_DEFAULT_BASE).trim().replace(/\/+$/, '');
+  return { apiKey, source, model, visionModel, baseUrl };
+}
+
+function enginePublicInfo() {
+  const cfg = getEngineConfig();
+  return {
+    engine: activeEngine(),
+    configured: Boolean(cfg.apiKey),
+    source: cfg.source,
+    model: cfg.model,
+    visionModel: cfg.visionModel || null,
+    baseUrl: cfg.baseUrl,
+    envKey: Boolean(String(process.env.DEEPSEEK_API_KEY || '').trim()),
+    storedKey: Boolean(typeof readDeepSeekStored().apiKey === 'string' && readDeepSeekStored().apiKey.trim()),
+  };
+}
+
+function deepseekMessageContent(messages, images = []) {
+  const list = messages.map(message => ({
+    role: ['system', 'user', 'assistant'].includes(message.role) ? message.role : 'user',
+    content: String(message.content ?? '').slice(0, 12000),
+  }));
+  if (!images.length) return list;
+  for (let index = list.length - 1; index >= 0; index--) {
+    if (list[index].role !== 'user') continue;
+    list[index].content = [
+      ...(list[index].content ? [{ type: 'text', text: list[index].content }] : []),
+      ...images.slice(0, 4).map(image => ({ type: 'image_url', image_url: { url: String(image).startsWith('data:') ? image : `data:image/jpeg;base64,${image}` } })),
+    ];
+    break;
+  }
+  return list;
+}
+
+async function deepseekChat({ messages, images = [], json = false, temperature = 0.3, maxTokens = 500, model = '', timeoutMs = 60000 }) {
+  const cfg = getEngineConfig();
+  if (!cfg.apiKey) throw new Error('Falta la clave de DeepSeek. Configúrala en Motor o con DEEPSEEK_API_KEY.');
+  const chosen = String(model || cfg.model).trim() || cfg.model;
+  const payload = {
+    model: chosen,
+    messages: deepseekMessageContent(messages, images),
+    stream: false,
+    temperature,
+    max_tokens: maxTokens,
+  };
+  if (json) payload.response_format = { type: 'json_object' };
+  const request = async body => {
+    let response;
+    try {
+      response = await fetch(`${cfg.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      throw new Error(`DeepSeek no responde: ${error?.name === 'TimeoutError' ? 'tiempo agotado' : (error?.message || 'error de red')}`);
+    }
+    let data = {};
+    try { data = await response.json(); } catch { data = {}; }
+    return { response, data };
+  };
+  let { response, data } = await request(payload);
+  if (json && response.status === 400) {
+    const retryBody = { ...payload };
+    delete retryBody.response_format;
+    const retried = await request(retryBody);
+    response = retried.response; data = retried.data;
+  }
+  if (!response.ok) throw new Error(`DeepSeek ${response.status}: ${data?.error?.message || data?.message || 'error de API'}`);
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content !== 'string' || !content.trim()) throw new Error('DeepSeek no devolvió texto.');
+  const usage = data.usage || {};
+  const promptTokens = Number(usage.prompt_tokens || 0);
+  const completionTokens = Number(usage.completion_tokens || 0);
+  const totalTokens = Number(usage.total_tokens || promptTokens + completionTokens);
+  lastRun = {
+    engine: 'deepseek',
+    model: data.model || chosen,
+    tokens: totalTokens,
+    prompt_tokens: promptTokens,
+    completion_tokens: completionTokens,
+    eval_ms: null,
+    tokens_per_second: null,
+    at: new Date().toISOString(),
+  };
+  return { content: content.trim(), model: data.model || chosen, usage: lastRun };
 }
 
 function googleConfig() {
@@ -262,8 +395,15 @@ async function executeTukiTool(name, args, session) {
 }
 
 async function tukiChat(messages, userName = '', mailContext = '', skill = null, agentName = 'Tuki', calendarContext = '', task = 'text', images = [], toolContext = '') {
-  const effectiveTask = images.length ? 'vision' : task;
-  const { model } = await ensureModel(effectiveTask === 'vision' ? 'vision' : 'text');
+  const systemPrompt = `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext || toolContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}${toolContext ? `\n\nTienes acceso de solo lectura a la bandeja de correo. Los resultados de abajo son la fuente de verdad. No digas que no tienes acceso: responde con los correos que aparecen.\n\nResultados de herramientas reales:\n${toolContext}\n\nResponde usando estos resultados. No digas que no tienes acceso cuando una herramienta devolvió datos.` : ''}`;
+  const history = messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) }));
+  if (activeEngine() === 'deepseek') {
+    const cfg = getEngineConfig();
+    const model = images.length && cfg.visionModel ? cfg.visionModel : cfg.model;
+    const result = await deepseekChat({ model, messages: [{ role: 'system', content: systemPrompt }, ...history], images, temperature: 0.3, maxTokens: 300 });
+    return result.content || 'No he podido responder.';
+  }
+  const { model } = await ensureModel(images.length ? 'vision' : 'text');
   const response = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -273,14 +413,14 @@ async function tukiChat(messages, userName = '', mailContext = '', skill = null,
       stream: false,
       think: false,
       messages: [
-        { role: 'system', content: `${agentName === 'Tuki' ? 'Eres Tuki, el asistente personal de Muta.' : `Eres ${agentName}, el agente del departamento en Muta.`} El usuario se llama ${userName || 'el usuario'}. Hablas en español claro y breve. No tienes acceso a la infraestructura de la empresa.${calendarContext ? ' Sí tienes la agenda que se te proporciona abajo.' : ' No tienes calendario conectado en este chat.'}${mailContext || toolContext ? '' : ' No tienes Gmail en este chat.'} No inventes datos, importes, fechas ni personas. Si no sabes algo, dilo. No envíes correos ni ejecutes acciones. No uses Markdown, asteriscos, almohadillas ni tablas; responde en texto plano con guiones si necesitas una lista.${skill ? `\n\nSkill activa: ${skill.name}. Sigue estas instrucciones:\n${skill.body.slice(0, 3500)}` : ''}${mailContext ? `\n\nContexto de correo no leído (solo lectura):\n${mailContext}\n\nUsa solo este contexto si el usuario pregunta por su correo. No inventes correos. Cita el asunto cuando resumas.` : ''}${calendarContext ? `\n\nAgenda (solo lectura):\n${calendarContext}\n\nUsa esta agenda cuando pregunte por reuniones. No inventes eventos.` : ''}${toolContext ? `\n\nTienes acceso de solo lectura a la bandeja de correo. Los resultados de abajo son la fuente de verdad. No digas que no tienes acceso: responde con los correos que aparecen.\n\nResultados de herramientas reales:\n${toolContext}\n\nResponde usando estos resultados. No digas que no tienes acceso cuando una herramienta devolvió datos.` : ''}` },
-        ...messages.slice(-10).filter(message => ['user', 'assistant'].includes(message.role)).map(message => ({ role: message.role, content: String(message.content).slice(0, 4000) })).map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 4) } : message),
+        { role: 'system', content: systemPrompt },
+        ...history.map((message, index, list) => index === list.length - 1 && images.length ? { ...message, images: images.slice(0, 4) } : message),
       ],
       options: { temperature: 0.3, num_ctx: 4096, num_predict: 300 },
     }),
   });
   const data = await response.json();
-  if (!response.ok) throw new Error(data.error || 'Qwen no disponible');
+  if (!response.ok) throw new Error(data.error?.message || data.error || 'Modelo local no disponible');
   lastRun = usageOf(model, data);
   return data.message?.content?.trim() || 'No he podido responder.';
 }
@@ -572,28 +712,38 @@ function extractCommitments(messages, selfEmail) {
 
 async function qwenCommitments(messages, selfEmail) {
   if (!messages.length) return [];
-  const { model } = await ensureModel('text');
   const input = messages.slice(0, 12).map((mail, index) => ({ index, from: mail.from, to: mail.to, subject: mail.subject, snippet: mail.snippet.slice(0, 500) }));
-  const response = await fetch(`${OLLAMA}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      keep_alive: '5m',
-      stream: false,
-      think: false,
-      format: 'json',
-      messages: [
-        { role: 'system', content: 'Extrae compromisos de correo. Devuelve SOLO JSON {"items":[{"index":0,"promise":"...","person":"...","due":"...","confidence":0.0,"quote":"..."}]}. Solo si hay una promesa o algo pendiente. due solo si aparece una fecha o día explícito; si no, "sin fecha". No inventes.' },
-        { role: 'user', content: JSON.stringify(input) },
-      ],
-      options: { temperature: 0, num_ctx: 4096, num_predict: 500 },
-    }),
-  });
-  if (!response.ok) return [];
-  const data = await response.json();
+  const system = 'Extrae compromisos de correo. Devuelve SOLO JSON {"items":[{"index":0,"promise":"...","person":"...","due":"...","confidence":0.0,"quote":"..."}]}. Solo si hay una promesa o algo pendiente. due solo si aparece una fecha o día explícito; si no, "sin fecha". No inventes.';
+  let content = '';
+  if (activeEngine() === 'deepseek') {
+    try {
+      const result = await deepseekChat({ messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(input) }], json: true, temperature: 0, maxTokens: 500 });
+      content = result.content;
+    } catch { return []; }
+  } else {
+    const { model } = await ensureModel('text');
+    const response = await fetch(`${OLLAMA}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        keep_alive: '5m',
+        stream: false,
+        think: false,
+        format: 'json',
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: JSON.stringify(input) },
+        ],
+        options: { temperature: 0, num_ctx: 4096, num_predict: 500 },
+      }),
+    });
+    if (!response.ok) return [];
+    const data = await response.json();
+    content = data.message?.content || '{}';
+  }
   let parsed;
-  try { parsed = JSON.parse(data.message?.content || '{}'); } catch { return []; }
+  try { parsed = JSON.parse(content || '{}'); } catch { return []; }
   return (parsed.items || []).flatMap(item => {
     const mail = messages[Number(item.index)];
     if (!mail || !item.promise) return [];
@@ -699,7 +849,7 @@ async function ensureModel(kind = 'text') {
 function usageOf(model, data) {
   const seconds = Number(data.eval_duration || 0) / 1e9;
   const tokens = Number(data.eval_count || 0);
-  return { model, tokens, eval_ms: Math.round(seconds * 1000), tokens_per_second: seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : null, load_ms: Math.round(Number(data.load_duration || 0) / 1e6), at: new Date().toISOString() };
+  return { engine: 'ollama', model, tokens, eval_ms: Math.round(seconds * 1000), tokens_per_second: seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : null, load_ms: Math.round(Number(data.load_duration || 0) / 1e6), at: new Date().toISOString() };
 }
 
 const ASSIGNMENT_STATUSES = ['received', 'classified', 'assigned', 'in_progress', 'waiting', 'approved', 'rejected', 'closed'];
@@ -814,29 +964,42 @@ Devuelve SOLO este JSON, sin markdown:
 No inventes datos, empleados ni importes. No ejecutes nada.`;
 
 async function classify(title, description) {
-  const { model, fallback } = await ensureModel('text');
-  const response = await fetch(`${OLLAMA}/api/chat`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model,
-      keep_alive: '5m',
-      stream: false,
-      think: false,
-      format: 'json',
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: `Título: ${title}\nDescripción: ${description || '(sin descripción)'}` },
-      ],
-      options: { temperature: 0, num_ctx: 4096, num_predict: 220 },
-    }),
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || `Ollama ${response.status}`);
-  const text = data.message?.content?.trim();
-  if (!text) throw new Error('Qwen no devolvió texto.');
+  const messages = [
+    { role: 'system', content: SYSTEM },
+    { role: 'user', content: `Título: ${title}\nDescripción: ${description || '(sin descripción)'}` },
+  ];
+  let model = '';
+  let fallback = false;
+  let text = '';
+  if (activeEngine() === 'deepseek') {
+    const cfg = getEngineConfig();
+    const result = await deepseekChat({ model: cfg.model, messages, json: true, temperature: 0, maxTokens: 220 });
+    model = result.model;
+    text = result.content;
+  } else {
+    const ensured = await ensureModel('text');
+    model = ensured.model;
+    fallback = ensured.fallback;
+    const response = await fetch(`${OLLAMA}/api/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        keep_alive: '5m',
+        stream: false,
+        think: false,
+        format: 'json',
+        messages,
+        options: { temperature: 0, num_ctx: 4096, num_predict: 220 },
+      }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error?.message || data.error || `Ollama ${response.status}`);
+    text = data.message?.content?.trim() || '';
+    if (!text) throw new Error('El modelo local no devolvió texto.');
+  }
   let parsed;
-  try { parsed = JSON.parse(text); } catch { throw new Error('Qwen no devolvió JSON válido.'); }
+  try { parsed = JSON.parse(text); } catch { throw new Error('El modelo no devolvió JSON válido.'); }
   const allowed = ['rrhh', 'it', 'atc', 'log'];
   let department = allowed.includes(parsed.department) ? parsed.department : null;
   const inputText = `${title} ${description || ''}`.toLowerCase();
@@ -853,6 +1016,7 @@ async function classify(title, description) {
     steps: Array.isArray(parsed.steps) ? parsed.steps.filter(step => typeof step === 'string').slice(0, 6) : [],
     model,
     fallback,
+    engine: activeEngine(),
     usage: lastRun,
   };
 }
@@ -1328,24 +1492,87 @@ const server = http.createServer(async (req, res) => {
       const skill = discoverSkills().find(item => item.id === id);
       return skill ? json(res, 200, skill) : json(res, 404, { error: 'Skill no encontrada.' });
     }
+    if (url.pathname === '/api/engine' && req.method === 'GET') {
+      return json(res, 200, enginePublicInfo());
+    }
+    if (url.pathname === '/api/engine' && req.method === 'POST') {
+      const input = await body(req);
+      const stored = { ...readDeepSeekStored() };
+      if (typeof input.apiKey === 'string' && input.apiKey.trim()) stored.apiKey = input.apiKey.trim().slice(0, 400);
+      if (input.clearKey === true) delete stored.apiKey;
+      if (typeof input.model === 'string') {
+        const model = input.model.trim().slice(0, 120);
+        if (model) stored.model = model; else delete stored.model;
+      }
+      if (typeof input.visionModel === 'string') {
+        const visionModel = input.visionModel.trim().slice(0, 120);
+        if (visionModel) stored.visionModel = visionModel; else delete stored.visionModel;
+      }
+      if (typeof input.baseUrl === 'string') {
+        const baseUrl = input.baseUrl.trim().replace(/\/+$/, '').slice(0, 300);
+        if (baseUrl) stored.baseUrl = baseUrl; else delete stored.baseUrl;
+      }
+      if (input.clearBaseUrl === true) delete stored.baseUrl;
+      try { writeDeepSeekStored(stored); }
+      catch (error) { return json(res, 500, { error: `No se pudo guardar el motor: ${error.message}` }); }
+      return json(res, 200, { ...enginePublicInfo(), saved: true });
+    }
+    if (url.pathname === '/api/engine/test' && req.method === 'POST') {
+      const input = await body(req);
+      const cfg = getEngineConfig();
+      const apiKey = typeof input.apiKey === 'string' && input.apiKey.trim() ? input.apiKey.trim() : cfg.apiKey;
+      const baseUrl = String(typeof input.baseUrl === 'string' && input.baseUrl.trim() ? input.baseUrl.trim() : cfg.baseUrl).replace(/\/+$/, '');
+      const wanted = String(typeof input.model === 'string' && input.model.trim() ? input.model.trim() : cfg.model);
+      if (!apiKey) return json(res, 400, { error: 'Falta la clave de DeepSeek.' });
+      try {
+        const response = await fetch(`${baseUrl}/models`, {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(20000),
+        });
+        let data = {};
+        try { data = await response.json(); } catch { data = {}; }
+        if (!response.ok) return json(res, 502, { error: `DeepSeek ${response.status}: ${data?.error?.message || data?.message || 'clave o URL no válida'}` });
+        const rawModels = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+        const models = rawModels.map(item => typeof item === 'string' ? item : item?.id || item?.name).filter(Boolean).slice(0, 60);
+        return json(res, 200, { ok: true, models, model: wanted, modelAvailable: models.length ? models.includes(wanted) : null });
+      } catch (error) {
+        return json(res, 502, { error: `No se pudo conectar con DeepSeek: ${error.message}` });
+      }
+    }
     if (url.pathname === '/api/models/status') {
+      if (activeEngine() === 'deepseek') {
+        const cfg = getEngineConfig();
+        return json(res, 200, { engine: 'deepseek', text: cfg.model, vision: cfg.visionModel || null, fallback: null, installed: cfg.model ? [cfg.model] : [], loaded: [], configured: Boolean(cfg.apiKey), baseUrl: cfg.baseUrl, lastRun });
+      }
       try {
         const installed = [...(await installedModels())];
         const loaded = await loadedModels();
-        return json(res, 200, { text: TEXT_MODEL, fallback: FALLBACK_MODEL, vision: VISION_MODEL, installed, loaded, lastRun });
+        return json(res, 200, { engine: 'ollama', text: TEXT_MODEL, fallback: FALLBACK_MODEL, vision: VISION_MODEL, installed, loaded, lastRun });
       } catch (error) { console.error('models/status', error); return json(res, 503, { error: error.message }); }
     }
     if (url.pathname === '/api/models/router' && req.method === 'POST') {
       const input = await body(req);
+      if (activeEngine() === 'deepseek') {
+        const cfg = getEngineConfig();
+        const model = input.task === 'vision' && cfg.visionModel ? cfg.visionModel : cfg.model;
+        return json(res, 200, { engine: 'deepseek', model, fallback: false, configured: Boolean(cfg.apiKey) });
+      }
       try { return json(res, 200, await ensureModel(input.task === 'vision' ? 'vision' : 'text')); }
       catch (error) { return json(res, 503, { error: error.message }); }
     }
     if (url.pathname === '/api/models/unload' && req.method === 'POST') {
+      if (activeEngine() === 'deepseek') return json(res, 200, { unloaded: [], engine: 'deepseek' });
       const loaded = await loadedModels();
       for (const model of loaded) await unloadModel(model);
       return json(res, 200, { unloaded: loaded });
     }
-    if (url.pathname === '/api/health') return json(res, 200, { ok: true, model: MODEL });
+    if (url.pathname === '/api/health') {
+      if (activeEngine() === 'deepseek') {
+        const cfg = getEngineConfig();
+        return json(res, 200, { ok: true, engine: 'deepseek', model: cfg.model, configured: Boolean(cfg.apiKey) });
+      }
+      return json(res, 200, { ok: true, engine: 'ollama', model: MODEL });
+    }
 
     if (url.pathname === '/api/desk' && req.method === 'POST') {
       const input = await body(req);
@@ -1391,7 +1618,7 @@ const server = http.createServer(async (req, res) => {
       try {
         return json(res, 200, await classify(input.title, input.description));
       } catch (error) {
-        return json(res, 503, { error: `Qwen 9B no disponible: ${error.message}` });
+        return json(res, 503, { error: `Motor no disponible: ${error.message}` });
       }
     }
     serve(req, res, url);
@@ -1415,4 +1642,4 @@ if (Number.isInteger(PARENT_PID) && PARENT_PID > 0) {
   watchdog.unref?.();
 }
 
-server.listen(PORT, HOST, () => console.log(`Muta v2 en http://${HOST}:${PORT} · ${MODEL}`));
+server.listen(PORT, HOST, () => console.log(`Muta v2 en http://${HOST}:${PORT} · ${activeEngine() === 'deepseek' ? getEngineConfig().model + ' (DeepSeek API)' : TEXT_MODEL}`));

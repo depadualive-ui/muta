@@ -2,14 +2,14 @@
 
 ## Instalador
 
-`src-tauri/target/release/bundle/nsis/Muta_1.0.7_x64-setup.exe` (~32 MB).
+`src-tauri/target/release/bundle/nsis/Muta_1.0.8_x64-setup.exe` (~32 MB).
 
 ## Qué incluye
 
 - App React + Vite.
 - Sidecar Node (`muta-server.exe`) con:
   - app estática;
-  - Qwen 9B (`/api/classify`);
+  - motor DeepSeek API (`/api/classify`, `/api/tuki/chat`, `/api/engine`);
   - scheduler de jornada (`/api/desk`, `/api/schedule/status`).
 - El sidecar arranca al abrir y se apaga con la app.
 
@@ -37,12 +37,14 @@ En esta máquina Rust vive en `..\..\tools\rust` (no global): el build necesita
 solo lectura que heredan `public/tuki.png` y otros recursos copiados, porque
 `tauri-build` falla con «Acceso denegado» al sobrescribir un recurso de solo lectura.
 
-El modelo y Ollama no van dentro del instalador: se instalan aparte.
+La clave de DeepSeek no va dentro del instalador: se configura en la app (botón **Motor**) y se
+guarda cifrada con DPAPI en `%USERPROFILE%\.muta\deepseek.json`, o se pasa con `DEEPSEEK_API_KEY`.
+Ollama solo es necesario si se arranca el sidecar con `MUTA_ENGINE=ollama` (motor local opcional).
 
 ## Verificado
 
 - `muta.exe` abre.
 - Sidecar en `127.0.0.1:4700`.
-- `/api/health` responde con `qwen3.5:9b-unsloth-q4_k_m`.
+- `/api/health` responde `engine: deepseek` y el modelo configurado (por defecto `deepseek-chat`).
 - `/api/desk` guarda horario.
 - `/api/schedule/status` devuelve `inside`.
