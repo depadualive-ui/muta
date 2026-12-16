@@ -1,12 +1,22 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { t, type Lang } from './i18n';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
-import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 import './styles.css';
+import { Sky } from './Sky';
+import { changeSpace, showcase, CaseProgress, CaseFilters, Icon, Wordmark, Portrait, DemoFlag, StateLabel, Percent, Layer } from './Interface';
 
 type DeptId = 'rrhh' | 'it' | 'atc' | 'log';
+
+function ThemeSwitch({theme, lang, toggle}: {theme: 'light'|'dark'; lang: Lang; toggle: () => void}) {
+  const light = theme === 'light';
+  const name = t(lang,light ? 'theme.light' : 'theme.dark');
+  const next = t(lang,light ? 'theme.dark' : 'theme.light').toLowerCase();
+  const action = lang === 'en' ? 'Switch to '+next+' theme' : 'Cambiar al tema '+next;
+  return <button className="theme-switch" type="button" onClick={toggle} title={action} aria-label={name+'. '+action}>
+    <Icon name={light ? 'sun' : 'moon'} size={17}/><span>{name}</span>
+  </button>;
+}
 type Status = 'pending' | 'approved' | 'rejected';
 
 type Dept = { id: DeptId; name: string; blurb: string; approver: string };
@@ -39,6 +49,7 @@ const DEPTS: Dept[] = [
 type Employee = { id: 'nuria' | 'antonio' | 'miguel' | 'antonio.padua'; name: string; deptId: DeptId; role: string; email: string; password: string };
 type DeskConfig = { department: DeptId; role: string; start: string; end: string; modules: string[] };
 async function systemNotify(title: string, body: string): Promise<boolean> {
+  if(showcase) return false;
   try {
     let granted = await isPermissionGranted();
     if (!granted) granted = (await requestPermission()) === 'granted';
@@ -65,7 +76,26 @@ async function imagePayload(file: File): Promise<{ base64: string; preview: stri
 }
 
 async function pdfPayload(file: File): Promise<{ text: string; images: string[]; preview: string }> {
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pdfjsLib = await import('pdfjs-dist');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+  const data = new Uint8Array(await file.arrayBuffer());
+  // Open the embedded module directly when the demo runs from a local file.
+  const port = pdfWorker.startsWith('data:') ? new Worker(pdfWorker, { type: 'module' }) : null;
+  const worker = port ? pdfjsLib.PDFWorker.create({ port }) : undefined;
+  try {
+    const task = pdfjsLib.getDocument({ data, worker });
+    try {
+      return await readPdf(await task.promise);
+    } finally {
+      await task.destroy();
+    }
+  } finally {
+    worker?.destroy();
+    port?.terminate();
+  }
+}
+
+async function readPdf(pdf: import('pdfjs-dist').PDFDocumentProxy) {
   const pages = Math.min(pdf.numPages, 3);
   const chunks: string[] = [];
   const images: string[] = [];
@@ -181,7 +211,7 @@ function load() {
 export default function App() {
   const demoMode = new URLSearchParams(window.location.search).get('demo');
   useEffect(() => {
-    if (!demoMode) return;
+    if (showcase || !demoMode) return;
     document.documentElement.dataset.demo = '1';
     if (demoMode === 'company' && !localStorage.getItem('muta-v2-session')) {
       localStorage.setItem('muta-v2-session', 'antonio.padua');
@@ -198,7 +228,7 @@ export default function App() {
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('muta-v2-lang') === 'en' ? 'en' : 'es'));
   const [railCollapsed, setRailCollapsed] = useState(() => localStorage.getItem('muta-v2-rail') === 'closed');
   const [contextCollapsed, setContextCollapsed] = useState(() => localStorage.getItem('muta-v2-context') === 'closed');
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('muta-v2-theme-v2') === 'light' ? 'light' : 'dark'));
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => (localStorage.getItem('muta-v2-theme-v2') === 'dark' ? 'dark' : 'light'));
   const [userId, setUserId] = useState(() => localStorage.getItem('muta-v2-session') ?? '');
   const user = USERS.find(item => item.id === userId);
   const [onboarded, setOnboarded] = useState(() => user ? Boolean(localStorage.getItem(`muta-v2-desk-${user.id}`)) : false);
@@ -224,7 +254,18 @@ export default function App() {
     }).catch(() => {});
   }, [user?.id]);
   useEffect(() => { localStorage.setItem('muta-v2-rail', railCollapsed ? 'closed' : 'open'); localStorage.setItem('muta-v2-context', contextCollapsed ? 'closed' : 'open'); }, [railCollapsed, contextCollapsed]);
-  useEffect(() => { localStorage.setItem('muta-v2-lang', lang); localStorage.setItem('muta-v2-theme-v2', theme); document.documentElement.lang = lang; document.documentElement.dataset.theme = theme; }, [lang, theme]);
+  useEffect(() => { localStorage.setItem('muta-v2-lang', lang); document.documentElement.lang = lang; }, [lang]);
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    if (localStorage.getItem('muta-v2-theme-v2') !== theme) localStorage.setItem('muta-v2-theme-v2', theme);
+  }, [theme]);
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key === 'muta-v2-theme-v2') setTheme(event.newValue === 'dark' ? 'dark' : 'light');
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 3500); return () => clearTimeout(t); }, [toast]);
 
   const dept = DEPTS.find(item => item.id === deptId)!;
@@ -315,7 +356,7 @@ export default function App() {
     }));
     const serverId = localStorage.getItem(`muta-v2-mut-${id}`);
     if (serverId) void fetch(`/api/mut/assignments/${encodeURIComponent(serverId)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: status === 'approved' ? 'approved' : 'rejected', actor: DEPTS.find(d => d.id === deptId)?.approver || 'Humano' }) }).catch(() => {});
-    setToast(status === 'approved' ? 'Aprobado. Mut ejecutará con el permiso de IT.' : 'Rechazado. Queda registrado.');
+    setToast(showcase ? (status==='approved'?'Aprobación simulada.':'Rechazo simulado.') : status === 'approved' ? 'Aprobado. Mut ejecutará con el permiso de IT.' : 'Rechazado. Queda registrado.');
   }
 
   function classify(title: string, description: string): Pick<Incident, 'dept' | 'confidence' | 'procedure' | 'procedureVersion' | 'reason' | 'steps' | 'alternative'> {
@@ -339,6 +380,7 @@ export default function App() {
   }
 
   function logout() {
+    if (showcase) return changeSpace('login');
     localStorage.removeItem('muta-v2-session');
     setUserId('');
     setOnboarded(false);
@@ -351,8 +393,39 @@ export default function App() {
     setPage('dept');
     setSelectedId('');
   }
+  const en = lang === 'en';
+  const [mobileNav, setMobileNav] = useState(false);
+  const [mobileContext, setMobileContext] = useState(false);
+  const narrow = () => window.matchMedia('(max-width: 860px)').matches;
+  const navButton = useRef<HTMLButtonElement>(null);
+  const drawer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!mobileNav) return;
+    const wide = window.matchMedia('(min-width: 861px)');
+    const hide = () => {if (wide.matches) setMobileNav(false);};
+    wide.addEventListener('change', hide);
+    const background = document.querySelectorAll<HTMLElement>('.main, .bottom-chat-bar, .tuki-sleep');
+    background.forEach(node => { node.inert = true; });
+    drawer.current?.querySelector('button')?.focus();
+    return () => {
+      wide.removeEventListener('change', hide);
+      background.forEach(node => { node.inert = false; });
+      if (!document.querySelector('dialog[open]')) navButton.current?.focus({preventScroll:true});
+    };
+  },[mobileNav]);
+  const openChat = (agent: ChatAgent) => { setMobileNav(false); setChatAgent(agent); setTuki(true); };
+  useEffect(() => {
+    setMobileNav(false);
+    setMobileContext(false);
+    document.querySelector('.main')?.scrollTo(0,0);
+  }, [page, selectedId, userId]);
+  useEffect(() => {
+    const dismiss = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobileNav(false); };
+    window.addEventListener('keydown', dismiss);
+    return () => window.removeEventListener('keydown', dismiss);
+  }, []);
 
-  if (!user && googleUser) return <PersonalDesk lang={lang} user={googleUser} onLogout={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
+  if (!user && googleUser) return <PersonalDesk theme={theme} toggleTheme={()=>setTheme(theme==="dark"?"light":"dark")} lang={lang} user={googleUser} onLogout={async () => { if(showcase) return changeSpace('login'); await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleUser(null); window.history.replaceState({}, '', '/'); }} />;
 
   if (!user) {
     return <Login lang={lang} setLang={setLang} theme={theme} setTheme={setTheme} onLogin={(selected) => { localStorage.setItem('muta-v2-session', selected.id); setUserId(selected.id); setDeptId(selected.deptId); setSelectedId(''); setOnboarded(Boolean(localStorage.getItem(`muta-v2-desk-${selected.id}`))); setDesk(JSON.parse(localStorage.getItem(`muta-v2-desk-${selected.id}`) || 'null')); setGoogleUser(null); setGoogleProfile(null); setBriefing(JSON.parse(localStorage.getItem(`muta-v2-briefing-${selected.id}`) || '[]')); setPage('dept'); }} />;
@@ -362,23 +435,48 @@ export default function App() {
   }
 
   return (
-    <div className={`app ${railCollapsed ? 'rail-collapsed' : ''}`}>
-      <aside className="rail">
-        <div className="brand"><span className="mark"><i /></span><span className="word">muta<span>.</span></span></div>
-        <div className="org"><span>Empresa</span><b>Aurora Suministros</b></div>
-        <nav>
-          <button data-active={page === 'dept'} onClick={() => { setSelectedId(''); setPage('dept'); }}>{t(lang, 'nav.mut')} · {dept.name}</button>
-          <button data-active={page === 'assignments'} onClick={() => setPage('assignments')}>{t(lang, 'nav.assignments')} <b>{counts(dept.id)}</b></button>
-          <button data-active={page === 'procedures'} onClick={() => setPage('procedures')}>{t(lang, 'nav.procedures')}</button>
+    <div className={['app', railCollapsed ? 'rail-collapsed' : '', mobileNav ? 'show-nav' : '', mobileContext ? 'show-info' : ''].join(' ')}>
+      <aside ref={drawer} className="rail" id="navigation">
+        <div className="brand"><Wordmark /><button className="mobile-only square" aria-label={en ? 'Close menu' : 'Cerrar menú'} onClick={() => setMobileNav(false)}><Icon name="close"/></button></div>
+        <div className="org"><span className="org-symbol"><Icon name="office" size={19}/></span><span><b>Aurora Suministros</b><small>{en ? 'Company' : 'Empresa'} · {dept.name}</small></span></div>
+        <nav aria-label={en ? 'Workspace' : 'Espacio de trabajo'} onClick={() => setMobileNav(false)}>
+          <div className="rail-label">{en ? 'Workspace' : 'Espacio de trabajo'}</div>
+          <button data-active={page === 'dept'} aria-current={page === 'dept' ? 'page' : undefined} onClick={() => { setSelectedId(''); setPage('dept'); }}><Icon name="desk"/>{t(lang, 'nav.mut')}</button>
+          <button data-active={page === 'assignments'} aria-current={page === 'assignments' ? 'page' : undefined} onClick={() => setPage('assignments')}><Icon name="stack"/>{t(lang, 'nav.assignments')} <b>{counts(dept.id)}</b></button>
+          <button data-active={page === 'procedures'} aria-current={page === 'procedures' ? 'page' : undefined} onClick={() => setPage('procedures')}><Icon name="book"/>{t(lang, 'nav.procedures')}</button>
         </nav>
-        <div className="rail-foot"><div className="prefs"><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{lang === 'es' ? 'EN' : 'ES'}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? '☀' : '☾'}</button></div><span>{user.name} · {dept.name}</span><button onClick={logout}>{t(lang, 'nav.disconnect')}</button></div>
+        <div className="companions">
+          <div className="rail-label">{en ? 'Your agents' : 'Tus agentes'}</div>
+          <button onClick={() => openChat('mut')}><Portrait agent="mut"/><span>Mut.{dept.id}<small>{en ? 'Company' : 'Empresa'} · {dept.name}</small></span><Icon name="chat" size={16}/></button>
+          <button onClick={() => openChat('tuki')}><Portrait agent="tuki"/><span>Tuki<small>{t(lang, 'tuki.personal')}</small></span><Icon name="chat" size={16}/></button>
+        </div>
+        <div className="rail-foot">
+          <div className="prefs">
+            <button onClick={() => setLang(en ? 'es' : 'en')} aria-label={en ? 'Español' : 'English'}><Icon name="language" size={16}/>{en ? 'ES' : 'EN'}</button>
+            <ThemeSwitch theme={theme} lang={lang} toggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')}/>
+          </div>
+          <div className="identity"><b>{user.name[0]}</b><span>{user.name}<small>{user.role}</small></span>
+            <button className="square" onClick={logout} title={t(lang,'nav.disconnect')} aria-label={t(lang,'nav.disconnect')}><Icon name="exit"/></button>
+          </div>
+        </div>
       </aside>
-
+      {mobileNav && <button className="nav-veil" aria-label={en ? 'Close menu' : 'Cerrar menú'} onClick={() => setMobileNav(false)}/>}
       <main className="main">
         <header className="top">
-          <div className="top-tools"><button onClick={() => setRailCollapsed(value => !value)} title="Mostrar u ocultar panel izquierdo">☰</button><button onClick={() => setContextCollapsed(value => !value)} title="Mostrar u ocultar panel derecho">▥</button><button onClick={() => setEngineOpen(true)} title="Motor DeepSeek">Motor</button></div>
-          <span>Muta <b>/</b> {page === 'home' ? 'Mapa de agentes' : `${dept.name} · Mut`}</span>
-          {googleProfile ? <span className="google-link"><b>Google vinculado</b><small>{googleProfile.email}</small><button onClick={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleProfile(null); }}>Desvincular</button></span> : <button className="google-link" onClick={() => window.location.assign('/api/auth/google/start')}>Vincular Google</button>}
+          <button className="square" ref={navButton} onClick={() => narrow() ? setMobileNav(!mobileNav) : setRailCollapsed(value => !value)} aria-controls="navigation" aria-label={en ? 'Toggle navigation' : 'Mostrar u ocultar navegación'}><Icon name="leftpanel"/></button>
+          <span className="mobile-mark"><Wordmark/></span>
+          <div className="crumb"><span>{en ? 'Desk' : 'Despacho'}</span><Icon name="next" size={14}/><b>{page === 'home' ? 'Mapa de agentes' : page === 'assignments' ? t(lang, 'nav.assignments') : page === 'procedures' ? t(lang, 'nav.procedures') : 'Mut.' + dept.id}</b></div>
+          <div className="top-tools">
+            <DemoFlag lang={lang}/>
+            {showcase ? <button className="demo-personal" onClick={()=>changeSpace('personal')} aria-label={en?'Explore Tuki':'Explorar Tuki'}><Portrait agent="tuki"/><span>{en?'Personal space':'Espacio personal'}</span></button> : googleProfile ? <div className="google-link"><Icon name="link" size={16}/><small title={googleProfile.email}>{googleProfile.email}</small><button onClick={async () => { await fetch('/api/auth/google/logout', { method: 'POST' }); setGoogleProfile(null); }} aria-label={en ? 'Unlink Google' : 'Desvincular Google'} title={googleProfile.email}>{en ? 'Unlink' : 'Desvincular'}<span className="mobile-google">Google</span></button></div> : <button className="google-link" onClick={() => showcase ? changeSpace('personal') : window.location.assign('/api/auth/google/start')} aria-label={en ? 'Link Google' : 'Vincular Google'}><Icon name="link" size={16}/><span>{en ? 'Link Google' : 'Vincular Google'}</span></button>}
+            <button onClick={() => setEngineOpen(true)} title={showcase?"Motor simulado":"Motor DeepSeek"} aria-label={en ? 'Engine' : 'Motor'}><Icon name="chip" size={17}/><span>{en ? 'Engine' : 'Motor'}</span></button>
+            {page === 'dept' && <button className="square" onClick={() => {
+              if (narrow()) {
+                setMobileContext(!mobileContext);
+                if (!mobileContext) requestAnimationFrame(() => document.querySelector('.context')?.scrollIntoView({block:'start'}));
+              } else setContextCollapsed(value => !value);
+            }} title={en ? 'Toggle context' : 'Mostrar u ocultar contexto'} aria-label={en ? 'Toggle context' : 'Mostrar u ocultar contexto'}><Icon name="rightpanel"/></button>}
+          </div>
         </header>
 
         {page === 'home' ? (
@@ -423,10 +521,10 @@ export default function App() {
         )}
       </main>
 
-      {!tuki && <BottomChatBar lang={lang} allowMut onOpen={(agent) => { setChatAgent(agent); setTuki(true); }} />}
+      {!tuki && <BottomChatBar lang={lang} allowMut onOpen={openChat} />}
       {!available && (
         <div className="tuki-sleep">
-          <img src="/tuki.png" alt="Tuki" /><span><b>Tuki en segundo plano</b><small>{sleeping ? 'Vuelve por la mañana' : `Fuera de tu horario · ${desk?.start}–${desk?.end}`}</small></span>
+          <Portrait agent="tuki" /><span><b>Tuki en segundo plano</b><small>{sleeping ? 'Vuelve por la mañana' : `Fuera de tu horario · ${desk?.start}–${desk?.end}`}</small></span>
           {sleeping && <button onClick={() => { setSleeping(false); setTuki(true); }}>Volver por la mañana</button>}
         </div>
       )}
@@ -434,12 +532,12 @@ export default function App() {
       {intro && <TukiIntro lang={lang} user={user} onClose={() => setIntro(false)} />}
       {newOpen && <NewIncident lang={lang} onClose={() => setNewOpen(false)} onCreate={createIncident} />}
       {engineOpen && <EnginePanel onClose={() => setEngineOpen(false)} />}
-      {toast && <div className="toast">{toast}</div>}
+      {toast && <div role="status" className="toast">{toast}</div>}
     </div>
   );
 }
 
-function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; onLogout: () => void }) {
+function PersonalDesk({ lang, user, onLogout,theme,toggleTheme }: { theme:'dark'|'light'; toggleTheme:()=>void;lang: Lang; user: GoogleUser; onLogout: () => void }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [mutNotice, setMutNotice] = useState(false);
   const [chatAgent, setChatAgent] = useState<ChatAgent>('tuki');
@@ -528,10 +626,11 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
     const timer = setInterval(check, 30_000);
     return () => clearInterval(timer);
   }, [user.id]);
-  async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep' | 'calendar') {
+  async function loadReview(kind: 'close-day' | 'weekly' | 'meeting-prep' | 'calendar', focus=false) {
     const response = await fetch(`/api/tuki/${kind}`);
     const data = await response.json();
     if (!response.ok) return;
+    if(focus) requestAnimationFrame(()=>document.querySelector('.review-box')?.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));
     if (kind === 'calendar') {
       const lines = (data.events || []).map((event: { summary: string; start: string; location?: string; conflict?: boolean }) => `${event.conflict ? '⚠ Conflicto · ' : ''}${event.summary}${event.start ? ` · ${new Date(event.start).toLocaleString('es-ES')}` : ''}${event.location ? ` · ${event.location}` : ''}`);
       if (data.conflicts?.length) lines.push(`${data.conflicts.length} solapamientos detectados.`);
@@ -551,23 +650,29 @@ function PersonalDesk({ lang, user, onLogout }: { lang: Lang; user: GoogleUser; 
   }
   return (
     <div className="personal-desk">
-      <div className="personal-top"><span className="word">muta<span>.</span></span><span>Cuenta personal · Tuki</span><span className="prefs"><button type="button" onClick={() => setEngineOpen(true)}>Motor</button></span></div>
+      <div className="personal-top"><Wordmark /><span>{lang === 'en' ? 'Personal account' : 'Cuenta personal'} · Tuki</span><DemoFlag lang={lang}/><span className="prefs">
+        <ThemeSwitch theme={theme} lang={lang} toggle={toggleTheme}/>
+        <button type="button" aria-label={lang==='en'?'Engine':'Motor'} onClick={() => setEngineOpen(true)}><Icon name="chip"/><span>{lang==='en'?'Engine':'Motor'}</span></button></span></div>
       <main className="personal-main">
         {conflictWarning && <div className="conflict-warning"><b>⚠ Agenda</b><span>{conflictWarning}</span><button onClick={() => { void loadReview('calendar'); setConflictWarning(''); }}>Ver agenda</button><button onClick={() => setConflictWarning('')}>Cerrar</button></div>}
-        <p className="kicker">Tuki · Correo personal</p>
-        <h1>Hola, {user.name}.</h1>
-        <p className="lede">{user.email} · He conectado tu Gmail en modo lectura.</p>
-        <div className="personal-actions"><button className="primary" onClick={load}>Actualizar correo</button><button onClick={() => setChatOpen(true)}>Hablar con Tuki</button><button onClick={() => setMutNotice(true)}>Hablar con tu Mut</button><button onClick={onLogout}>Desconectar</button></div>
+        <div className="scene tuki-scene">
+          <Sky art="tuki" lang={lang}/>
+          <p className="kicker"><Icon name="mail" size={16}/>Tuki · {lang === 'en' ? 'Personal email' : 'Correo personal'}</p>
+          <h1>{lang === 'en' ? 'Hi' : 'Hola'}, {user.name.split(' ')[0]}<em>.</em></h1>
+          <p className="lede">{user.email} · {lang === 'en' ? 'Read only' : 'Solo lectura'}</p>
+          <div className="personal-actions"><button className="primary" onClick={() => setChatOpen(true)}><Icon name="chat"/>{lang === 'en' ? 'Talk to Tuki' : 'Hablar con Tuki'}</button><button onClick={load}>{lang === 'en' ? 'Refresh inbox' : 'Actualizar correo'}</button></div>
+        </div>
+        <div className="personal-links"><button onClick={() => setMutNotice(true)}>{lang === 'en' ? 'Talk to Mut' : 'Hablar con tu Mut'}</button><button onClick={onLogout}><Icon name="exit" size={16}/>{t(lang,'nav.disconnect')}</button></div>
         {status && <p className="fine">{status}</p>}
         <div className="tuki-functions">
-          <section><h4>Correo</h4><div><button onClick={() => document.querySelector('.personal-briefing')?.scrollIntoView({ behavior: 'smooth' })}>Briefing</button><button onClick={() => setChatOpen(true)}>Último correo</button><button onClick={() => document.querySelector('.mail-groups')?.scrollIntoView({ behavior: 'smooth' })}>Bandeja</button></div></section>
-          <section><h4>Agenda</h4><div><button onClick={() => void loadReview('calendar')}>Hoy</button><button onClick={() => void loadReview('meeting-prep')}>Reuniones</button><button onClick={() => void enableNotifications()}>{notifications === 'granted' ? 'Avisos activos' : 'Activar avisos'}</button></div></section>
-          <section><h4>Seguimiento</h4><div><button onClick={() => document.querySelector('.commitments')?.scrollIntoView({ behavior: 'smooth' })}>Compromisos</button><button onClick={() => void loadReview('close-day')}>Cierre del día</button><button onClick={() => void loadReview('weekly')}>Semanal</button></div></section>
-          <section><h4>Conexiones</h4><div className="connection-state">{connections ? <><span>Gmail: conectado</span><span className={connections.calendar ? '' : 'bad'}>Calendar: {connections.calendar ? 'conectado' : 'sin permiso'}</span>{!connections.calendar && <button onClick={() => window.location.assign('/api/auth/google/start')}>Reconectar Google</button>}</> : <span>Google no vinculado</span>}</div></section>
+          <section><h4><Icon name="mail" size={19}/>Correo</h4><div><button disabled={!briefing.length} onClick={() => document.querySelector('.digest')?.scrollIntoView({ behavior: 'smooth' })}>Briefing</button><button onClick={() => setChatOpen(true)}>Consultar correo</button><button onClick={() => document.querySelector('.mail-groups')?.scrollIntoView({ behavior: 'smooth' })}>Bandeja</button></div></section>
+          <section><h4><Icon name="calendar" size={19}/>Agenda</h4><div><button onClick={() => void loadReview('calendar',true)}>Hoy</button><button onClick={() => void loadReview('meeting-prep',true)}>Reuniones</button><button disabled={showcase} title={showcase?"Avisos disponibles en la aplicación":undefined} onClick={() => void enableNotifications()}>{notifications === 'granted' ? 'Avisos activos' : 'Activar avisos'}</button></div></section>
+          <section><h4><Icon name="check" size={19}/>Seguimiento</h4><div><button disabled={!commitments.some(item=>item.status==='pending')} onClick={() => document.querySelector('.commitments')?.scrollIntoView({ behavior: 'smooth' })}>Compromisos</button><button onClick={() => void loadReview('close-day',true)}>Cierre del día</button><button onClick={() => void loadReview('weekly',true)}>Semanal</button></div></section>
+          <section><h4><Icon name="link" size={19}/>Conexiones</h4><div className="connection-state">{connections ? <><span>Gmail: conectado</span><span className={connections.calendar ? '' : 'bad'}>Calendar: {connections.calendar ? 'conectado' : 'sin permiso'}</span>{!connections.calendar && <button onClick={() => showcase ? changeSpace('personal') : window.location.assign('/api/auth/google/start')}>Reconectar Google</button>}</> : <span>Google no vinculado</span>}</div></section>
         </div>
         {mutNotice && <p className="mut-notice">Mut pertenece a una cuenta de empresa. Esta cuenta es personal: Tuki sí está disponible.</p>}
         {review && <div className="personal-briefing review-box"><b>{review.title}</b>{review.lines.map(line => <span key={line}>{line}</span>)}</div>}
-        {briefing.length > 0 && <div className="personal-briefing"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
+        {briefing.length > 0 && <div className="personal-briefing digest"><b>Briefing de Tuki</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
         {commitments.filter(item => item.status === 'pending').length > 0 && <section className="commitments"><div className="commitments-head"><b>Compromisos</b><span>{commitments.filter(item => item.status === 'pending').length} pendientes</span></div>{commitments.filter(item => item.status === 'pending').slice(0, 6).map(item => <article className="commitment" key={item.id}><div><span className="commitment-kind">{item.direction === 'outbound' ? 'Tú prometiste' : 'Te prometieron'}</span><b>{item.what}</b><small>{item.person} · {item.due}</small><p>{item.quote}</p></div><div className="commitment-actions"><button className={item.followUp ? 'follow-active' : ''} onClick={() => void toggleFollowUp(item)}>{item.followUp ? 'Seguimiento ✓' : 'Seguir'}</button><button onClick={() => void updateCommitment(item.id, 'done')}>Hecho</button><button onClick={() => void updateCommitment(item.id, 'dismissed')}>Descartar</button></div></article>)}</section>}
         <div className="mail-groups">
           {[
@@ -603,6 +708,7 @@ function SupportPanel({ dept, user, onClose }: { dept: Dept; user: Employee; onC
   const load = async () => {
     const response = await fetch(`/api/mut/assignments?dept=${dept.id}`);
     const data = await response.json();
+    if(showcase && data.assignments) data.assignments=data.assignments.map((item:{id:string})=>JSON.parse(sessionStorage.getItem('muta-case-demo-'+item.id)||'null')||item);
     if (response.ok) { setItems(data.assignments || []); setSelected((current: any) => data.assignments?.find((item: any) => item.id === current?.id) || data.assignments?.[0] || null); }
   };
   useEffect(() => { void load(); }, [dept.id]);
@@ -624,6 +730,10 @@ function SupportPanel({ dept, user, onClose }: { dept: Dept; user: Employee; onC
       const response = await fetch(`/api/mut/assignments/${encodeURIComponent(selected.id)}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, actor: user.name }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudo decidir.');
+      if(showcase){
+        const changed={...selected,status,audit:[...selected.audit||[],{actor:user.name,at:new Date().toISOString(),action:status==='approved'?'Aprobada':'Rechazada'}]};
+        sessionStorage.setItem('muta-case-demo-'+selected.id,JSON.stringify(changed));
+      }
       await load();
       setMessage(status === 'approved' ? 'Aprobada. Ya puedes crear el borrador.' : 'Rechazada y auditada.');
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo decidir.'); }
@@ -636,24 +746,25 @@ function SupportPanel({ dept, user, onClose }: { dept: Dept; user: Employee; onC
       const response = await fetch(`/api/mut/assignments/${encodeURIComponent(selected.id)}/draft`, { method: 'POST' });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'No se pudo crear el borrador.');
-      setMessage('Borrador creado en Gmail. El envío sigue siendo humano.');
+      if(showcase) sessionStorage.setItem('muta-case-demo-'+selected.id,JSON.stringify({...selected,draftId:'demo'}));
+      setMessage(showcase?'Borrador simulado. No se ha enviado nada.':'Borrador creado en Gmail. El envío sigue siendo humano.');
       await load();
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo crear el borrador.'); }
     finally { setBusy(false); }
   };
   return (
-    <div className="modal-scrim support-scrim" onClick={onClose}>
+    <Layer className="modal-scrim support-scrim" label="Soporte" onClose={onClose}>
       <section className="support-panel" onClick={event => event.stopPropagation()}>
         <header>
           <div><p className="kicker">MUT · SOPORTE</p><h2>{dept.name}</h2><p className="fine">Correos con etiqueta <b>soporte</b> · revisión y decisión humana</p></div>
           <button onClick={onClose}>Cerrar</button>
         </header>
-        <div className="support-actions"><button className="primary" onClick={() => void scan()} disabled={busy}>{busy ? 'Trabajando…' : 'Escanear bandeja'}</button><button onClick={() => void load()} disabled={busy}>Actualizar</button><span>{items.length} asignaciones</span></div>
+        <div className="support-actions"><button className="primary" onClick={() => void scan()} disabled={busy}>{busy ? 'Trabajando…' : 'Escanear bandeja'}</button><button onClick={() => void load()} disabled={busy}>Actualizar</button><span>{items.length} {items.length === 1 ? 'asignación' : 'asignaciones'}</span></div>
         {message && <p className="support-message">{message}</p>}
-        {error && <p className="login-error">{error}</p>}
+        {error && <p role="alert" className="login-error">{error}</p>}
         <div className="support-layout">
           <div className="support-list">
-            {items.map(item => <button key={item.id} className={selected?.id === item.id ? 'active' : ''} onClick={() => setSelected(item)}><b>{item.title}</b><span>{item.customer || 'Cliente'} · {item.status}</span></button>)}
+            {items.map(item => <button key={item.id} className={selected?.id === item.id ? 'active' : ''} onClick={() => setSelected(item)}><b>{item.title}</b><span>{item.customer || 'Cliente'} · <StateLabel value={item.status} lang={document.documentElement.lang === 'en' ? 'en' : 'es'}/></span></button>)}
             {!items.length && <p className="fine">Sin asignaciones. Pulsa Escanear bandeja.</p>}
           </div>
           <div className="support-detail">
@@ -662,20 +773,20 @@ function SupportPanel({ dept, user, onClose }: { dept: Dept; user: Employee; onC
               <h2>{selected.title}</h2>
               <p className="fine">{selected.customerEmail || selected.customer}</p>
               <p>{selected.description}</p>
-              <div className="badges"><span className="badge blue">{selected.dept.toUpperCase()} {Math.round((selected.confidence || 0) * 100)} %</span><span className="badge">{selected.status}</span><span className="badge">SLA {selected.slaHours} h</span></div>
+              <div className="badges"><span className="badge blue">{selected.dept.toUpperCase()} <Percent value={selected.confidence || 0}/></span><StateLabel value={selected.status} lang={document.documentElement.lang === "en" ? "en" : "es"}/><span className="badge">SLA {selected.slaHours} h</span></div>
               <h3>Propuesta de Mut</h3><p>{selected.reason || 'Sin motivo registrado.'}</p>
               <h3>Pasos</h3><ol>{selected.steps?.map((step: string) => <li key={step}>{step}</li>)}</ol>
               <h3>Auditoría</h3><div className="support-audit">{selected.audit?.map((entry: any, index: number) => <p key={index}><b>{entry.action}</b> · {entry.actor} · {new Date(entry.at).toLocaleString('es-ES')}</p>)}</div>
               <div className="buttons">
                 {selected.status === 'assigned' && <><button className="primary" onClick={() => void decide('approved')} disabled={busy}>Aprobar</button><button onClick={() => void decide('rejected')} disabled={busy}>Rechazar</button></>}
-                {selected.status === 'approved' && !selected.draftId && <button className="primary" onClick={() => void draft()} disabled={busy}>{busy ? 'Redactando…' : 'Crear borrador en Gmail'}</button>}
-                {selected.draftId && <a className="support-draft-link" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer">Abrir borrador en Gmail</a>}
+                {selected.status === 'approved' && !selected.draftId && <button className="primary" onClick={() => void draft()} disabled={busy}>{busy ? 'Redactando…' : showcase?'Simular borrador':'Crear borrador en Gmail'}</button>}
+                {selected.draftId && (showcase ? <span className="badge">Borrador simulado</span> : <a className="support-draft-link" href="https://mail.google.com/mail/u/0/#drafts" target="_blank" rel="noreferrer">Abrir borrador en Gmail</a>)}
               </div>
             </> : <p className="fine">Selecciona una solicitud.</p>}
           </div>
         </div>
       </section>
-    </div>
+    </Layer>
   );
 }
 
@@ -685,15 +796,15 @@ function AssignmentsView({ lang, dept, incidents, onOpen, onBack }: {
 }) {
   return (
     <section className="page assignments-page">
-      <button className="back-link" onClick={onBack}>← Mi Mut</button>
-      <p className="kicker">Asignaciones · {dept.name}</p>
-      <h1>{lang === 'en' ? `Work for ${dept.name}.` : `Trabajo de ${dept.name}.`}</h1>
-      <p className="lede">{lang === 'en' ? 'Cases Mut.infra prepared for your team. Open one to review evidence and decide.' : 'Casos que Mut.infra ha preparado para tu equipo. Abre uno para revisar la evidencia y decidir.'}</p>
+      <button className="back-link" onClick={onBack}><Icon name="back"/>{t(lang,'nav.mut')}</button>
+      <p className="kicker">Mut.{dept.id} · {dept.name}</p>
+      <h1>{t(lang,'nav.assignments')}</h1>
+      <p className="lede">{lang === 'en' ? 'Open a case to review the evidence and decide.' : 'Abre un caso para consultar las pruebas y decidir.'}</p>
       <div className="assignment-list">
         {incidents.map(item => (
           <button className="assignment-row" key={item.id} onClick={() => onOpen(item.id)}>
             <div><b>{item.title}</b><span>{item.description}</span></div>
-            <div className="assignment-meta"><span className="badge blue">{Math.round(item.confidence * 100)} %</span><span className={`badge ${item.status === 'approved' ? 'ok' : ''}`}>{item.status}</span><span className="assignment-arrow">→</span></div>
+            <div className="assignment-meta"><span className="confidence"><Icon name="target" size={15}/><Percent value={item.confidence}/></span><StateLabel value={item.status} lang={lang}/><Icon name="next"/></div>
           </button>
         ))}
         {!incidents.length && <div className="empty-panel"><b>Sin asignaciones todavía.</b><p>Cuando Mut.infra reciba una solicitud, aparecerá aquí.</p></div>}
@@ -708,14 +819,14 @@ function ProceduresView({ lang, dept, incidents, onBack }: {
   const procedures = [...new Map(incidents.map(item => [item.procedure, item])).values()];
   return (
     <section className="page procedures-page">
-      <button className="back-link" onClick={onBack}>← Mi Mut</button>
-      <p className="kicker">Procedimientos · {dept.name}</p>
-      <h1>{lang === 'en' ? 'Rules Mut applies.' : 'Reglas que Mut aplica.'}</h1>
-      <p className="lede">{lang === 'en' ? 'Every case carries a procedure and a version. Mut does not improvise: it applies what is already defined.' : 'Cada caso lleva asociado un procedimiento y una versión. Mut no improvisa: aplica lo que ya está definido.'}</p>
+      <button className="back-link" onClick={onBack}><Icon name="back"/>{t(lang,'nav.mut')}</button>
+      <p className="kicker">Mut.{dept.id} · {dept.name}</p>
+      <h1>{t(lang,'nav.procedures')}</h1>
+      <p className="lede">{lang === 'en' ? 'Rules and steps applied to your team’s cases.' : 'Reglas y pasos que Mut aplica a los casos de tu equipo.'}</p>
       <div className="procedure-list">
         {procedures.map(item => (
           <article key={item.procedure}>
-            <header><span className="badge blue">{item.procedure}</span><span className="fine">v{item.procedureVersion}</span></header>
+            <header><Icon name="book"/><b>{item.procedure.replaceAll('_',' ')}</b><span className="badge">{item.procedureVersion}</span></header>
             <p>{item.reason}</p>
             <ol>{item.steps.map(step => <li key={step}>{step}</li>)}</ol>
           </article>
@@ -730,69 +841,132 @@ function DepartmentView({ lang, dept, user, contextOpen = true, incidents, selec
   lang: Lang; dept: Dept; user: Employee; contextOpen?: boolean; incidents: Incident[]; selected?: Incident; onSelect: (id: string) => void; onDecide: (id: string, status: Status) => void; onHome: () => void; onNew: () => void; onProcedures: () => void;
 }) {
   const [supportOpen, setSupportOpen] = useState(false);
-  const pendingCount = incidents.filter(item => item.status === 'pending').length;
-  return (
-    <div className={`dept-view ${contextOpen ? '' : 'context-collapsed'}`}>
-      <div className="dept-list">
-        <div className="dept-list-head"><button onClick={onHome}>← Mi Mut</button><h2>{dept.name}</h2><p>Mut de {dept.name}</p><button className="new-inline" onClick={onNew}>+ Nueva incidencia</button><button className="new-inline support-open" onClick={() => setSupportOpen(true)}>Bandeja de soporte</button></div>
-        {incidents.map(item => (
+  const [filter,setFilter]=useState('all');
+  const [query,setQuery]=useState('');
+  const normalize=(text:string)=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const shown=incidents.filter(item=>
+    (filter==='all'||(filter==='pending')===(item.status==='pending')) &&
+    normalize(item.title+' '+item.description+' '+item.system).includes(normalize(query.trim())));
+  const approved=incidents.filter(item=>item.status==='approved').length;
+  const en = lang === 'en';
+  const waiting = incidents.filter(item => item.status === 'pending');
+  const current = incidents.findIndex(item => item.id === selected?.id);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (selected) titleRef.current?.focus({preventScroll:true}); }, [selected?.id]);
+  const queue = (
+    <section className="queue">
+      <div className="queue-top">
+        <h2>{en ? 'Assignments' : 'Asignaciones'} <small>{incidents.length}</small></h2>
+        <div className="queue-tools">
+          {!selected && <button className="compact-support support-open" title={en ? 'Support inbox' : 'Bandeja de soporte'} aria-label={en ? 'Support inbox' : 'Bandeja de soporte'} onClick={() => setSupportOpen(true)}><Icon name="inbox" size={17}/><span>{en ? 'Support' : 'Soporte'}</span></button>}
+          <button className="new-inline" onClick={onNew}><Icon name="add" size={16}/>{en ? 'New incident' : 'Nueva incidencia'}</button>
+        </div>
+      </div>
+      <CaseFilters lang={lang} filter={filter} setFilter={setFilter} query={query} setQuery={setQuery}/>
+      <div className="rows">
+        {shown.map(item => (
           <button className="incident-item" data-active={selected?.id === item.id} key={item.id} onClick={() => onSelect(item.id)}>
-            <b>{item.title}</b><span>{item.system} · {Math.round(item.confidence * 100)} % · {item.status === 'pending' ? 'pendiente' : item.status}</span>
+            <span className="case-symbol" data-source={item.system}><Icon size={20} name={item.system === 'ERP' ? 'key' : item.system === 'Red' ? 'shield' : item.system === 'Inventario' ? 'laptop' : 'file'}/></span>
+            <span className="subject"><b>{item.title}</b><small>{item.system}<span>·</span>SLA {item.sla}<span>·</span><Percent value={item.confidence}/> {en ? 'confidence' : 'de confianza'}</small></span>
+            <StateLabel value={item.status} lang={lang}/><Icon name="next" size={17}/>
           </button>
         ))}
-        {!incidents.length && <p className="fine">Sin incidencias.</p>}
+        {incidents.length>0 && !shown.length && <div className="empty-panel" role="status"><Icon name="inbox"/>{en?'No matching cases.':'No hay casos que coincidan.'}</div>}
+        {!incidents.length && <div className="empty-panel"><Icon name="inbox"/>{en ? 'No incidents yet.' : 'Todavía no hay incidencias.'}</div>}
       </div>
+    </section>
+  );
+  return (
+    <div className={`dept-view ${contextOpen ? '' : 'context-collapsed'} ${selected ? 'review' : 'overview'}`}>
       {selected ? (
-        <article className="incident-detail">
-          <p className="kicker">Incidencia enrutada</p>
-          <h1>{selected.title}</h1>
-          <div className="badges">
-            <span className="badge blue">{dept.name} {Math.round(selected.confidence * 100)} %</span>
-            {selected.alternative && <span className="badge">{DEPTS.find(d => d.id === selected.alternative)?.name} dependencia</span>}
-            <span className="badge">{selected.status === 'pending' ? 'Pendiente' : selected.status}</span>
-            <span className="badge">SLA {selected.sla}</span>
+        <div className="review-top">
+          <button className="back-link" onClick={onHome}><Icon name="back"/>{t(lang, 'nav.mut')}</button>
+          <div className="pager">
+            <button className="square" aria-label={en ? 'Previous case' : 'Caso anterior'} disabled={current <= 0} onClick={() => onSelect(incidents[current-1].id)}><Icon name="back" size={16}/></button>
+            {current + 1} / {incidents.length}
+            <button className="square" aria-label={en ? 'Next case' : 'Siguiente caso'} disabled={current >= incidents.length-1} onClick={() => onSelect(incidents[current+1].id)}><Icon name="right" size={16}/></button>
           </div>
-          <h3>{lang === 'en' ? 'What happened' : 'Qué ha pasado'}</h3><p>{selected.description}</p>
-          <h3>{lang === 'en' ? 'Applied procedure' : 'Procedimiento aplicado'}</h3>
-          <div className="procedure"><b>{selected.procedure} · {selected.procedureVersion}</b><ol>{selected.steps.map(step => <li key={step}>{step}</li>)}</ol></div>
-          <h3>{lang === 'en' ? 'Mut proposal' : 'Propuesta de Mut'}</h3><div className="proposal">{selected.proposal}</div>
-          <div className="buttons">
-            {selected.status === 'pending' ? <><button className="primary" onClick={() => onDecide(selected.id, 'approved')}>{lang === 'en' ? 'Approve and run' : 'Aprobar y ejecutar'}</button><button onClick={() => onDecide(selected.id, 'rejected')}>{lang === 'en' ? 'Reject' : 'Rechazar'}</button></> : <span className="fine">Decidido. Mut no modificará nada más.</span>}
-          </div>
-        </article>
+          <button className="support-open" onClick={() => setSupportOpen(true)}><Icon name="inbox" size={16}/>{en ? 'Support' : 'Soporte'}</button>
+        </div>
       ) : (
-        <div className="incident-detail mut-welcome">
-          <p className="kicker">Tu Mut</p>
-          <h1>{t(lang, 'mut.greeting')}, {user.name}.</h1>
-          <p className="lede">Soy Mut.{dept.id}. {t(lang, 'mut.question')}</p>
-          <div className="welcome-summary"><b>{t(lang, 'mut.today')}</b><span>{incidents.length} {incidents.length === 1 ? 'asignación' : 'asignaciones'} · {pendingCount} {pendingCount === 1 ? 'espera' : 'esperan'} tu OK</span></div>
-          <div className="buttons"><button className="primary" onClick={() => incidents[0] && onSelect(incidents[0].id)}>{t(lang, 'mut.see')}</button><button onClick={() => setSupportOpen(true)}>Bandeja de soporte</button><button onClick={onProcedures}>{t(lang, 'mut.review')}</button></div>
+        <div className="scene incident-detail mut-welcome">
+          <p className="kicker"><span className="pulse"/>Mut.{dept.id} · {en ? 'Your desk' : 'Tu despacho'}</p>
+          <h1>{en ? 'Hello' : 'Hola'}, {user.name.split(' ')[0]}<em>.</em></h1>
+          <p className="lede">{waiting.length
+            ? (en ? `${waiting.length} ${waiting.length === 1 ? 'case needs' : 'cases need'} your decision.` : `${waiting.length} ${waiting.length === 1 ? 'caso necesita' : 'casos necesitan'} tu decisión.`)
+            : (en ? 'You’re all caught up.' : 'Estás al día. No quedan decisiones pendientes.')}</p>
+          <button className="primary" onClick={() => waiting.length ? onSelect(waiting[0].id) : onNew()}>
+            {waiting.length ? (en ? 'Review next case' : 'Revisar siguiente caso') : (en ? 'New incident' : 'Nueva incidencia')}<Icon name="right"/>
+          </button>
+          <Sky art="mut" lang={lang}/>
         </div>
       )}
+      <div className="case-column">
+        {selected ? (
+          <article className="incident-detail detail" key={selected.id}>
+            <p className="kicker"><Icon name="stack" size={16}/>{selected.system} · {dept.name}</p>
+            <h1 ref={titleRef} tabIndex={-1}>{selected.title}</h1>
+            <div className="badges">
+              <StateLabel value={selected.status} lang={lang}/>
+              <span className="badge"><Icon name="clock" size={14}/>SLA {selected.sla}</span>
+              <span className="badge"><Icon name="target" size={14}/><Percent value={selected.confidence}/> {en ? 'confidence' : 'de confianza'}</span>
+              {selected.alternative && <span className="badge">{en ? 'Depends on' : 'Depende de'} {DEPTS.find(d => d.id === selected.alternative)?.name}</span>}
+            </div>
+            <h3>{en ? 'What happened' : 'Qué ha pasado'}</h3><p>{selected.description}</p>
+            <div className="mobile-evidence">
+              <h3>{en ? 'Evidence' : 'Evidencias'}</h3>
+              <div className="evidence">{selected.evidence.map(item => <p key={item}><Icon name="file" size={16}/>{item}</p>)}</div>
+            </div>
+            <div className="proposal">
+              <h3><Portrait agent="mut"/>{en ? 'Mut’s proposal' : 'Propuesta de Mut'}</h3><p>{selected.proposal}</p>
+              <div className="buttons">
+                {selected.status === 'pending' ? <>
+                  <button className="primary" onClick={() => onDecide(selected.id, 'approved')}><Icon name="check"/>{showcase ? (en?'Simulate approval':'Simular aprobación') : en ? 'Approve and run' : 'Aprobar y ejecutar'}</button>
+                  <button className="reject" onClick={() => onDecide(selected.id, 'rejected')}>{en ? 'Reject' : 'Rechazar'}</button>
+                </> : <span className="fine">{en ? 'Decision recorded.' : 'Decisión registrada.'}</span>}
+              </div>
+            </div>
+            <div className="procedure">
+              <h3>{en ? 'Applied procedure' : 'Procedimiento aplicado'}</h3>
+              <span className="fine">{selected.procedure.replaceAll('_',' ')} · {selected.procedureVersion}</span>
+              <ol>{selected.steps.map(step => <li key={step}>{step}</li>)}</ol>
+            </div>
+          </article>
+        ) : queue}
+      </div>
       <aside className="context">
         {selected ? (
           <>
-            <h3>Por qué {dept.name}</h3><div className="side-card"><p><b>Motivo.</b> {selected.reason}</p></div>
-            <h3>Normativa</h3><div className="side-card"><p>“Todo cambio de acceso requiere retirar el rol anterior antes de asignar el nuevo.”</p><small>Política de accesos · v5</small></div>
-            <h3>Evidencia</h3><div className="side-card">{selected.evidence.map(item => <p key={item} className="evidence-line">· {item}</p>)}</div>
-            <h3>Mut.infra</h3><div className="side-card"><p>Enrutado a {dept.name}. El triaje no ve datos personales ni la nómina completa.</p></div>
+            <h2 className="evidence-title">{en ? 'Evidence' : 'Evidencias'}</h2>
+            <div className="side-card evidence">{selected.evidence.map(item => <p key={item}><Icon name="file" size={16}/>{item}</p>)}</div>
+            <h3>{en ? 'Why' : 'Por qué'} {dept.name}</h3><p>{selected.reason}</p>
+            <h3>{en ? 'Policy' : 'Normativa'}</h3>
+            <div className="side-card">{selected.procedure === 'alta_cambio_puesto'
+              ? <><p>“Todo cambio de acceso requiere retirar el rol anterior antes de asignar el nuevo.”</p><small>Política de accesos · v5</small></>
+              : <p>{selected.procedure.replaceAll('_',' ')} · {selected.procedureVersion}</p>}</div>
+            <h3>Mut.infra</h3><p>{en ? `Routed to ${dept.name}. Triage cannot see full payroll or personal data.` : `Enrutado a ${dept.name}. El triaje no ve datos personales ni la nómina completa.`}</p>
           </>
         ) : (
           <>
-            <h3>Tu Mut</h3><div className="side-card"><p><b>Mut.{dept.id}</b><br/>Tu Mut de {dept.name}.</p></div>
-            <h3>Tu rol</h3><div className="side-card"><p>{user.role} · {dept.name}</p></div>
-            <h3>Primer día</h3><div className="side-card"><p>Despacho configurado. Tuki ya está disponible.</p></div>
+            <h2>{en ? 'Case summary' : 'Resumen de casos'}</h2>
+            <div className="workspace-card">
+              <CaseProgress lang={lang} total={incidents.length} approved={approved} rejected={incidents.length-waiting.length-approved}/>
+              <button className="support-open" onClick={() => setSupportOpen(true)}><Icon name="inbox"/>{en ? 'Support inbox' : 'Bandeja de soporte'}<Icon name="next" size={16}/></button>
+              <button onClick={onProcedures}><Icon name="book"/>{t(lang,'nav.procedures')}<Icon name="next" size={16}/></button>
+            </div>
           </>
         )}
       </aside>
+      {selected && queue}
+
       {supportOpen && <SupportPanel dept={dept} user={user} onClose={() => setSupportOpen(false)} />}
     </div>
   );
 }
 
 function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLang: (lang: Lang) => void; theme: 'light' | 'dark'; setTheme: (theme: 'light' | 'dark') => void; onLogin: (user: Employee) => void }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState(showcase?'nuria@aurora.es':'');
+  const [password, setPassword] = useState(showcase?'muta':'');
   const [googleError, setGoogleError] = useState(() => ['error', 'config'].includes(new URLSearchParams(window.location.search).get('google') || ''));
   const [error, setError] = useState('');
   const [engineOpen, setEngineOpen] = useState(false);
@@ -805,27 +979,35 @@ function Login({ lang, setLang, theme, setTheme, onLogin }: { lang: Lang; setLan
   }
   return (
     <div className="login">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span className="prefs"><button type="button" onClick={() => setEngineOpen(true)}>Motor</button><button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}>{t(lang, 'lang.en')}</button><button onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? t(lang, 'theme.light') : t(lang, 'theme.dark')}</button><span>{t(lang, 'app.access')} · Aurora Suministros</span></span></div>
+      <div className="onboard-top"><Wordmark /><DemoFlag lang={lang}/><span className="prefs">
+        <button type="button" aria-label="Motor" onClick={() => setEngineOpen(true)}><Icon name="chip" size={16}/><span>{lang === 'en' ? 'Engine' : 'Motor'}</span></button>
+        <button onClick={() => setLang(lang === 'es' ? 'en' : 'es')}><Icon name="language" size={16}/>{lang === 'es' ? 'EN' : 'ES'}</button>
+        <ThemeSwitch theme={theme} lang={lang} toggle={() => setTheme(theme === 'dark' ? 'light' : 'dark')}/>
+      </span></div>
       <div className="login-body login-solo">
-        <div>
-          <p className="kicker">{t(lang, 'login.kicker')}</p>
-          <h1>{t(lang, 'login.title')}</h1>
-          <p className="lede">{t(lang, 'login.lede')}</p>
+        <div className="cover">
+          <Sky art="hero" lang={lang}/>
+          <div className="caption"><b>Mut <em>+</em> Tuki</b><span>{lang === 'en' ? 'Work and personal life, in separate spaces.' : 'Tu trabajo y tu vida personal, cada uno en su espacio.'}</span></div>
+        </div>
+        <div className="login-fields">
+          <p className="kicker"><Icon name="office" size={16}/>Aurora Suministros</p>
+          <h1>{lang === 'en' ? 'Welcome back' : 'Te damos la bienvenida'}<em>.</em></h1>
+          <p className="lede">{lang === 'en' ? 'Sign in with your work email to see your Mut.' : 'Accede a tu Mut con el correo de empresa.'}</p>
           <form className="login-form" onSubmit={submit}>
-            <label>{t(lang, 'login.email')}<input type="email" value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
-            <label>{t(lang, 'login.password')}<input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required /></label>
-            {error && <p className="login-error">{error}</p>}
+            <label>{t(lang, 'login.email')}<input type="email" value={email} onChange={event => setEmail(event.target.value)} readOnly={showcase} autoComplete={showcase?"off":"username"} required /></label>
+            <label>{t(lang, 'login.password')}<input type="password" value={password} onChange={event => setPassword(event.target.value)} readOnly={showcase} autoComplete={showcase?"off":"current-password"} required /></label>
+            {error && <p role="alert" className="login-error">{error}</p>}
             <button className="primary" type="submit">{t(lang, 'login.enter')}</button>
             <div className="login-divider"><span>{lang === 'en' ? 'or' : 'o'}</span></div>
-            <button type="button" className="google-btn" onClick={() => { setGoogleError(false); window.location.assign('/api/auth/google/start'); }}>
-              <span className="google-g">G</span>{lang === 'en' ? 'Continue with Google' : 'Continuar con Google'}
+            <button type="button" className="google-btn" onClick={() => { setGoogleError(false); showcase ? changeSpace('personal') : window.location.assign('/api/auth/google/start'); }}>
+              <span className="google-g">G</span>{lang === 'en' ? 'Google · Personal space' : 'Google · Espacio personal'}
             </button>
             {googleError && <p className="google-setup">{lang === 'en' ? 'Google sign-in failed. Check google-oauth.json, the OAuth client and the redirect URI.' : 'No se pudo conectar con Google. Revisa google-oauth.json, el cliente OAuth y la URI de redirección.'}</p>}
             <div className="demo-entry">
-              <button type="button" className="demo-btn" onClick={() => window.location.assign('/?demo=company')}>{lang === 'en' ? 'Enter demo · fictional data' : 'Entrar en la demo · datos ficticios'}</button>
+              <button type="button" className="demo-btn" onClick={() => showcase ? changeSpace('company') : window.location.assign('/?demo=company')}>{lang === 'en' ? 'Enter demo · fictional data' : 'Entrar en la demo · datos ficticios'}</button>
               <small>{lang === 'en' ? 'No Gmail or real account. Explore Mut and Tuki.' : 'Sin Gmail ni cuenta real. Explora Mut y Tuki.'}</small>
             </div>
-            <small>{t(lang, 'login.note')}</small>
+            <small>{showcase ? (lang==='en'?'The sample HR account is ready.':'La cuenta de prueba de RRHH ya está preparada.') : lang === 'en' ? 'Use a demo account to explore this prototype.' : 'Utiliza una cuenta de prueba para explorar este prototipo.'}</small>
           </form>
         </div>
 
@@ -846,7 +1028,7 @@ function DeskSetup({ lang, user, onDone }: { lang: Lang; user: Employee; onDone:
   }
   return (
     <div className="onboard">
-      <div className="onboard-top"><span className="word">muta<span>.</span></span><span>{user.name} · {dept.name} · Configuración del Despacho</span></div>
+      <div className="onboard-top"><Wordmark /><DemoFlag lang={lang}/><span>{user.name} · {dept.name}</span></div>
       <div className="onboard-body">
         <p className="kicker">Mut.{user.deptId}</p>
         <h1>{t(lang, 'desk.title')}</h1>
@@ -858,7 +1040,7 @@ function DeskSetup({ lang, user, onDone }: { lang: Lang; user: Employee; onDone:
             <label>{t(lang, 'desk.start')}<input type="time" value={start} onChange={event => setStart(event.target.value)} /></label>
             <label>{t(lang, 'desk.end')}<input type="time" value={end} onChange={event => setEnd(event.target.value)} /></label>
           </div>
-          <div className="desk-modules"><span>{t(lang, 'desk.modules')}</span>{['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos'].map(module => <button type="button" className={modules.includes(module) ? 'on' : ''} key={module} onClick={() => toggle(module)}>{modules.includes(module) ? '✓ ' : ''}{module}</button>)}</div>
+          <div className="desk-modules"><span>{t(lang, 'desk.modules')}</span>{['Asignaciones', 'KPIs', 'Agenda', 'Procedimientos'].map(module => <button type="button" aria-pressed={modules.includes(module)} className={modules.includes(module) ? 'on' : ''} key={module} onClick={() => toggle(module)}>{modules.includes(module) ? '✓ ' : ''}{module}</button>)}</div>
         </div>
         <button className="primary" onClick={() => onDone({ department: user.deptId, role, start, end, modules })}>{t(lang, 'desk.save')}</button>
         <p className="fine">{t(lang, 'desk.note')}</p>
@@ -870,15 +1052,15 @@ function DeskSetup({ lang, user, onDone }: { lang: Lang; user: Employee; onDone:
 
 function TukiIntro({ lang, user, onClose }: { lang: Lang; user: Employee; onClose: () => void }) {
   return (
-    <div className="tuki-intro-scrim" onClick={onClose}>
+    <Layer className="tuki-intro-scrim" label="Tuki" onClose={onClose}>
       <div className="tuki-intro" onClick={event => event.stopPropagation()}>
-        <img src="/tuki.png" alt="Tuki" />
+        <div className="intro-picture" role="img" aria-label="Tuki"/>
         <p className="kicker">{lang === 'en' ? 'After setting up your Desk' : 'Después de configurar tu Despacho'}</p>
         <h2>{lang === 'en' ? 'Hi' : 'Hola'}, {user.name}. {lang === 'en' ? 'I am Tuki.' : 'Soy Tuki.'}</h2>
         <p>Estoy aquí para tu día: tu agenda, tus correos y tus ideas. No veo las asignaciones de Mut.{user.deptId} ni los datos de la empresa.</p>
         <button className="primary" onClick={onClose}>{lang === 'en' ? 'Start with Tuki' : 'Empezar con Tuki'}</button>
       </div>
-    </div>
+    </Layer>
   );
 }
 
@@ -889,11 +1071,11 @@ function BottomChatBar({ lang, allowMut, onOpen }: { lang: Lang; allowMut: boole
   return (
     <div className="bottom-chat-bar">
       <div className="bottom-agent-tabs">
-        <button className={agent === 'tuki' ? 'active' : ''} onClick={() => setAgent('tuki')}>Tuki</button>
-        <button className={agent === 'mut' ? 'active' : ''} disabled={!allowMut} title={!allowMut ? 'Mut solo en cuenta de empresa' : ''} onClick={() => setAgent('mut')}>Mut</button>
+        <button aria-pressed={agent === 'tuki'} className={agent === 'tuki' ? 'active' : ''} onClick={() => setAgent('tuki')}><Portrait agent="tuki"/>Tuki</button>
+        <button aria-pressed={agent === 'mut'} className={agent === 'mut' ? 'active' : ''} disabled={!allowMut} title={!allowMut ? 'Mut solo en cuenta de empresa' : ''} onClick={() => setAgent('mut')}><Portrait agent="mut"/>Mut</button>
       </div>
-      <button className="bottom-chat-open" onClick={() => onOpen(agent)}>{agent === 'mut' ? 'Habla con tu Mut…' : (lang === 'en' ? 'Talk to Tuki…' : 'Habla con Tuki…')}</button>
-      <button className="bottom-chat-send" onClick={() => onOpen(agent)}>↑</button>
+      <button className="bottom-chat-open" aria-haspopup="dialog" onClick={() => onOpen(agent)}>{lang === 'en' ? 'Talk to ' : 'Habla con '}{agent === 'mut' ? 'Mut' : 'Tuki'}…</button>
+      <button className="bottom-chat-send" aria-label={lang === 'en' ? 'Open chat' : 'Abrir chat'} onClick={() => onOpen(agent)}><Icon name="up"/></button>
     </div>
   );
 }
@@ -924,7 +1106,7 @@ function EmailWorkspace({ lang, email, name, onClose }: { lang: Lang; email: Mai
     }
   }
   return (
-    <div className="modal-scrim email-scrim" onClick={onClose}>
+    <Layer className="modal-scrim email-scrim" label="Correo" onClose={onClose}>
       <section className="email-workspace" onClick={event => event.stopPropagation()}>
         <header><div><p className="kicker">Tuki · correo</p><h2>{email.subject}</h2><span>{email.from}</span></div><button onClick={onClose}>Cerrar</button></header>
         <div className="email-grid">
@@ -932,7 +1114,7 @@ function EmailWorkspace({ lang, email, name, onClose }: { lang: Lang; email: Mai
           <article className="email-editor"><b>{lang === 'en' ? 'Your reply' : 'Tu respuesta'}</b><textarea value={draft} onChange={event => setDraft(event.target.value)} rows={9} placeholder="Escribe o pide ayuda a Tuki…" /><div className="email-actions"><button onClick={askTuki} disabled={busy}>{busy ? 'Tuki escribiendo…' : 'Pedir ayuda a Tuki'}</button><button className="primary" onClick={() => setStatus('Borrador aprobado. No se ha enviado: falta permiso de envío.')} disabled={!draft.trim()}>Aprobar borrador</button></div>{status && <p className="email-status">{status}</p>}</article>
         </div>
       </section>
-    </div>
+    </Layer>
   );
 }
 
@@ -996,17 +1178,17 @@ function PluginsPanel({ userId, onClose }: { userId: string; onClose: () => void
     await runTool(current.plugin, current.server, current.tool, current.approvalId);
   }
   return (
-    <div className="modal-scrim skills-scrim" onClick={onClose}>
+    <Layer className="modal-scrim skills-scrim" label="Plugins" onClose={onClose}>
       <section className="skills-panel" onClick={event => event.stopPropagation()}>
         <header><div><p className="kicker">MUTA_HOME</p><h2>Plugins y MCP</h2></div><button onClick={onClose}>Cerrar</button></header>
         <p className="fine">Un plugin puede aportar skills y servidores MCP. Las herramientas se listan, no se ejecutan solas.</p>
-        {error && <p className="login-error">{error}</p>}
+        {error && <p role="alert" className="login-error">{error}</p>}
         <div className="skills-list">
           {plugins.map(plugin => <article className="plugin-row" key={plugin.id}><div className="plugin-title"><b>{plugin.name}</b><span>{plugin.source} · v{plugin.version || '0.0'}</span></div><p>{plugin.description}</p>{plugin.mcpServers.map(server => { const key = `${plugin.id}:${server}`; return <div className="mcp-server" key={server}><div><b>MCP · {server}</b>{tools[key]?.map(tool => <span className="mcp-tool" key={tool.name}>{tool.name} — {tool.description}<button className="mcp-run" onClick={() => void requestTool(plugin.id, server, tool.name)}>Probar</button>{results[`${plugin.id}:${server}:${tool.name}`] && <pre className="mcp-result">{results[`${plugin.id}:${server}:${tool.name}`]}</pre>}</span>)}</div><button onClick={() => loadTools(plugin.id, server)}>Ver herramientas</button></div>; })}{pending && pending.plugin === plugin.id && <div className="mcp-confirm"><b>Confirmar {pending.tool}</b><span>Args: {JSON.stringify(pending.args)}</span><label className="mcp-remember"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)} /> Recordar</label><button onClick={() => void executePending()}>Ejecutar</button><button onClick={() => setPending(null)}>Cancelar</button></div>}{!plugin.mcpServers.length && <p className="fine">Solo skills.</p>}</article>)}
           {!plugins.length && !error && <p className="fine">No hay plugins instalados.</p>}
         </div>
       </section>
-    </div>
+    </Layer>
   );
 }
 
@@ -1017,23 +1199,24 @@ function SkillsPanel({ activeId, onPick, onClose }: { activeId?: string | null; 
     fetch('/api/skills').then(response => response.ok ? response.json() : Promise.reject()).then(data => setSkills(data.skills || [])).catch(() => setError('No se pudieron cargar las skills.'));
   }, []);
   return (
-    <div className="modal-scrim skills-scrim" onClick={onClose}>
+    <Layer className="modal-scrim skills-scrim" label="Skills" onClose={onClose}>
       <section className="skills-panel" onClick={event => event.stopPropagation()}>
         <header><div><p className="kicker">MUTA_HOME</p><h2>Skills</h2></div><button onClick={onClose}>Cerrar</button></header>
         <p className="fine">Una skill son instrucciones que Tuki puede seguir en esta conversación.</p>
-        {error && <p className="login-error">{error}</p>}
+        {error && <p role="alert" className="login-error">{error}</p>}
         <div className="skills-list">
           {skills.map(skill => <article className={`skill-row ${activeId === skill.id ? 'active' : ''}`} key={skill.id}><div><b>{skill.name}</b><span>{skill.source} · {skill.id}</span><p>{skill.description}</p></div><button onClick={() => onPick(skill)}>{activeId === skill.id ? 'Activa' : 'Usar'}</button></article>)}
           {!skills.length && !error && <p className="fine">No hay skills en MUTA_HOME.</p>}
         </div>
       </section>
-    </div>
+    </Layer>
   );
 }
 
 function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false, useCalendar = false, dock = false, inline = false, initialAgent = 'tuki', allowMut = false, department = '' }: { lang: Lang; user: { name: string; id: string }; briefing: string[]; onSleep?: () => void; onClose: () => void; useGmail?: boolean; useCalendar?: boolean; dock?: boolean; inline?: boolean; initialAgent?: ChatAgent; allowMut?: boolean; department?: string }) {
   const [agent, setAgent] = useState<ChatAgent>(initialAgent);
-  const greeting = (next: ChatAgent) => next === 'mut' ? `Hola, ${user.name}. Soy Mut.${department}. Puedo ayudarte con el trabajo de tu departamento.` : (lang === 'en' ? `Good morning, ${user.name}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Buenos días, ${user.name}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.`);
+  const firstName = user.name.split(' ')[0];
+  const greeting = (next: ChatAgent) => next === 'mut' ? `Hola, ${firstName}. Soy Mut.${department}. Puedo ayudarte con el trabajo de tu departamento.` : (lang === 'en' ? `Hi, ${firstName}. I am Tuki. Ask me about your day, your mail or what to prepare.` : `Hola, ${firstName}. Soy Tuki. Pregúntame por tu día, tu correo o qué preparar.`);
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant'; content: string; email?: { id: string; subject: string; from: string; body: string }; tools?: { name: string; ok: boolean; count?: number; error?: string }[] }[]>([
     { role: 'assistant', content: greeting(initialAgent) },
   ]);
@@ -1155,31 +1338,46 @@ function TukiOverlay({ lang, user, briefing, onSleep, onClose, useGmail = false,
     }
   }
   return (
-    <div className={`tuki-overlay ${inline ? 'inline' : ''}`} onClick={onClose}>
+    <Layer className={`tuki-overlay ${inline ? 'inline' : ''}`} label="Chat" onClose={onClose}>
       <aside className={`tuki-panel ${dock ? 'dock' : ''} ${inline ? 'inline' : ''}`} onClick={event => event.stopPropagation()}>
-        <div className="tuki-head"><img src="/tuki.png" alt="Tuki" /><div><b>{agent === 'mut' ? 'Mut' : 'Tuki'}</b><span>{agent === 'mut' ? `Mut.${department}` : (lang === 'en' ? 'Personal assistant' : 'Asistente personal')} · {user.name}</span></div><div className="agent-switch"><button className={agent === 'tuki' ? 'active' : ''} onClick={() => { setAgent('tuki'); setMessages([{ role: 'assistant', content: greeting('tuki') }]); }}>Tuki</button><button className={agent === 'mut' ? 'active' : ''} disabled={!allowMut} onClick={() => { setAgent('mut'); setMessages([{ role: 'assistant', content: greeting('mut') }]); }}>Mut</button></div><i>DeepSeek API</i><button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button><button onClick={onClose}>{lang === 'en' ? 'Close' : 'Cerrar'}</button></div>
+        <div className="tuki-head">
+          <Portrait agent={agent}/>
+          <div className="chat-name"><b>{agent === 'mut' ? 'Mut.' + department : 'Tuki'}</b><span>{agent === 'mut' ? (lang === 'en' ? 'Company' : 'Empresa') : t(lang,'tuki.personal')} · {user.name}</span></div>
+          <div className="agent-switch"><button className={agent === 'tuki' ? 'active' : ''} aria-pressed={agent === 'tuki'} onClick={() => { setAgent('tuki'); setMessages([{ role: 'assistant', content: greeting('tuki') }]); }}>Tuki</button><button className={agent === 'mut' ? 'active' : ''} aria-pressed={agent === 'mut'} disabled={!allowMut} onClick={() => { setAgent('mut'); setMessages([{ role: 'assistant', content: greeting('mut') }]); }}>Mut</button></div>
+          <i>{showcase ? (lang==='en'?'Simulation':'Simulación') : 'DeepSeek API'}</i>
+          <button className="skill-open" onClick={() => setSkillsOpen(true)}>Skills</button><button className="skill-open" onClick={() => setPluginsOpen(true)}>Plugins</button>
+          <button className="square" aria-label={lang === 'en' ? 'Close' : 'Cerrar'} onClick={onClose}><Icon name="close"/></button>
+        </div>
         <div className="tuki-body">
           {briefing.length > 0 && <div className="tuki-briefing"><b>{lang === 'en' ? 'While you were away' : 'Mientras no estabas'}</b>{briefing.map(line => <span key={line}>{line}</span>)}</div>}
-          <div className="chat-thread" ref={threadRef}>
-            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : 'Tuki'}</b><p>{message.content}</p>{message.tools?.length ? <div className="tool-trace">{message.tools.map(tool => <span key={tool.name} className={tool.ok ? '' : 'bad'}>{tool.name.startsWith('gmail') ? 'Gmail' : tool.name === 'calendar_list_events' ? 'Calendar' : tool.name}{tool.ok ? ` · ${tool.count ?? 0}` : ' · error'}</span>)}</div> : null}{message.email && <div className="email-card"><b>{message.email.subject}</b><span>{message.email.from}</span><pre>{message.email.body}</pre><div className="email-buttons"><button onClick={() => setOpenEmail(message.email!)}>Abrir y responder</button><a href={`https://mail.google.com/mail/u/0/#inbox/${message.email.id}`} target="_blank" rel="noreferrer">Gmail</a></div></div>}</div>)}
-            {busy && <div className="chat-msg assistant"><b>Tuki</b><p className="chat-typing">…</p></div>}
+          <div role="log" className="chat-thread" ref={threadRef}>
+            {messages.map((message, index) => <div className={`chat-msg ${message.role}`} key={`${message.role}-${index}`}><b>{message.role === 'user' ? (lang === 'en' ? 'You' : 'Tú') : (allowMut ? (lang === 'en' ? 'Assistant' : 'Asistente') : 'Tuki')}</b><p>{message.content}</p>{message.tools?.length ? <div className="tool-trace">{message.tools.map(tool => <span key={tool.name} className={tool.ok ? '' : 'bad'}>{tool.name.startsWith('gmail') ? 'Gmail' : tool.name === 'calendar_list_events' ? 'Calendar' : tool.name}{tool.ok ? ` · ${tool.count ?? 0}` : ' · error'}</span>)}</div> : null}{message.email && <div className="email-card"><b>{message.email.subject}</b><span>{message.email.from}</span><pre>{message.email.body}</pre><div className="email-buttons"><button onClick={() => setOpenEmail(message.email!)}>Abrir y responder</button>{!showcase && <a href={`https://mail.google.com/mail/u/0/#inbox/${message.email.id}`} target="_blank" rel="noreferrer">Gmail</a>}</div></div>}</div>)}
+            {busy && <div className="chat-msg assistant"><b>{agent === 'mut' ? 'Mut' : 'Tuki'}</b><p className="chat-typing">…</p></div>}
           </div>
-          {error && <p className="login-error">{error}</p>}
-          <div className="private"><b>Tuki no accede a la infraestructura.</b><br />Mut le pasa solo los resúmenes que tú autorizas. Nada de ERP, procedimientos completos ni datos de otros.</div>
+          {error && <p role="alert" className="login-error">{error}</p>}
+          {messages.length===1 && !busy && <div className="quick-messages">
+            {(agent==='mut'
+              ? (lang==='en'?['Which cases are pending?', 'Review the ERP incident']:['¿Qué casos tengo pendientes?', 'Revisar el acceso al ERP'])
+              : (lang==='en'?['My calendar today','Latest email']:['Mi agenda de hoy','Último correo'])).map(prompt=>
+                <button key={prompt} onClick={()=>{setInput(prompt);document.querySelector<HTMLInputElement>('.dsh-inputrow input')?.focus();}}>{prompt}<Icon name="right" size={14}/></button>)}
+          </div>}
+          <div className="private"><Icon name="shield" size={15}/>{agent === 'tuki'
+            ? (lang === 'en' ? 'Personal assistant' : 'Asistente personal')
+            : (lang === 'en' ? 'Company assistant' : 'Asistente de empresa')}{allowMut && (lang === 'en' ? ' · Chat history is shared by this account.' : ' · Esta cuenta comparte el historial de chat entre agentes.')}</div>
         </div>
         {onSleep && agent === 'tuki' && <div className="tuki-actions"><button onClick={onSleep}>{lang === 'en' ? 'Sleep mode' : 'Modo sueño'}</button></div>}
         {skill && <div className="skill-active"><span>Skill: {skill.name}</span><button onClick={() => setSkill(null)}>Quitar</button></div>}
         <div className="dsh-composer">
           {attachments.length > 0 && <div className="attachment-row">{attachments.map(item => <span key={item.name}>{item.preview && <img src={item.preview} alt="" />}{item.name}<button onClick={() => setAttachments(previous => previous.filter(file => file.name !== item.name))}>×</button></span>)}</div>}
-          <div className="dsh-inputrow"><input value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Send a message or attach a file…' : 'Envía un mensaje o adjunta un archivo…'} disabled={busy} /><button onClick={() => void send()} disabled={busy}>↑</button></div>
-          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo">+</button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} title="Grabar audio">{recording ? '■' : '●'}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} title="Dictar">{dictating ? '…' : '⌁'}</button><div className="model-picker" role="group" aria-label="Modelo de la conversación"><span className="model-label">Modelo</span><button aria-pressed={modelMode === 'text'} className={modelMode === 'text' ? 'active' : ''} onClick={() => setModelMode('text')}>Texto</button><button aria-pressed={modelMode === 'vision'} className={modelMode === 'vision' ? 'active' : ''} onClick={() => setModelMode('vision')}>Visión</button></div>{usage && <span className="model-usage">{usage.engine === 'deepseek' ? `DeepSeek · ${usage.tokens ?? 0} tok` : `${usage.tokens_per_second ? `${usage.tokens_per_second} tok/s` : 'local'} · ${usage.eval_ms ?? 0} ms`}</span>}</div>
+          <div className="dsh-inputrow"><input aria-label={lang === 'en' ? 'Message' : 'Mensaje'} value={input} onChange={event => setInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void send(); } }} placeholder={lang === 'en' ? 'Write a message…' : 'Escribe un mensaje…'} disabled={busy} /><button aria-label={lang === 'en' ? 'Send' : 'Enviar'} onClick={() => void send()} disabled={busy}><Icon name="up"/></button></div>
+          <div className="dsh-tools"><button onClick={() => fileRef.current?.click()} title="Adjuntar archivo" aria-label="Adjuntar archivo"><Icon name="clip"/></button><button className={recording ? 'recording' : ''} onClick={() => void toggleRecording()} disabled={showcase} title={showcase?"Disponible en la aplicación":"Grabar audio"} aria-label="Grabar audio" aria-pressed={recording}>{recording ? '■' : <Icon name="mic"/>}</button><button className={dictating ? 'recording' : ''} onClick={toggleDictation} disabled={showcase} title={showcase?"Disponible en la aplicación":"Dictar"} aria-label="Dictar" aria-pressed={dictating}>{dictating ? '…' : <Icon name="wave"/>}</button><div className="model-picker" role="group" aria-label="Modelo de la conversación"><span className="model-label">Modelo</span><button aria-pressed={modelMode === 'text'} className={modelMode === 'text' ? 'active' : ''} onClick={() => setModelMode('text')}>Texto</button><button aria-pressed={modelMode === 'vision'} className={modelMode === 'vision' ? 'active' : ''} onClick={() => setModelMode('vision')}>Visión</button></div>{usage && <span className="model-usage">{usage.engine === 'deepseek' ? `DeepSeek · ${usage.tokens ?? 0} tok` : `${usage.tokens_per_second ? `${usage.tokens_per_second} tok/s` : 'local'} · ${usage.eval_ms ?? 0} ms`}</span>}</div>
           <input ref={fileRef} type="file" accept="image/*,.pdf,.txt,.md,.json,.csv,.log" multiple hidden onChange={event => { void addFiles(event.target.files); event.target.value = ''; }} />
         </div>
       </aside>
       {openEmail && <EmailWorkspace lang={lang} email={openEmail} name={user.name} onClose={() => setOpenEmail(null)} />}
       {skillsOpen && <SkillsPanel activeId={skill?.id} onPick={picked => { setSkill(picked); setSkillsOpen(false); }} onClose={() => setSkillsOpen(false)} />}
       {pluginsOpen && <PluginsPanel userId={user.id} onClose={() => setPluginsOpen(false)} />}
-    </div>
+    </Layer>
   );
 }
 
@@ -1205,22 +1403,32 @@ function NewIncident({ lang, onClose, onCreate }: { lang: Lang; onClose: () => v
     }
   }
   return (
-    <div className="modal-scrim" onClick={onClose}>
+    <Layer className="modal-scrim" label="Nueva incidencia" onClose={onClose}>
       <form className="modal" onClick={event => event.stopPropagation()} onSubmit={submit}>
-        <p className="kicker">Mut.infra · DeepSeek API</p><h2>{lang === 'en' ? 'New incident' : 'Nueva incidencia'}</h2><p className="fine">{lang === 'en' ? 'Mut.infra classifies it with DeepSeek and routes it to the department. It does not invent the department.' : 'Mut.infra la clasifica con DeepSeek y la enruta al departamento. No se inventa el departamento.'}</p>
+        <p className="kicker"><Icon name="stack" size={16}/>Mut.infra</p><h2>{lang === 'en' ? 'New incident' : 'Nueva incidencia'}</h2><p className="fine">{lang === 'en' ? 'Describe the issue so Mut can route it to the right team.' : 'Describe qué ha ocurrido para que Mut pueda asignarlo al departamento adecuado.'}</p>
         <label>{lang === 'en' ? 'Title' : 'Título'}<input value={title} onChange={event => setTitle(event.target.value)} placeholder="Ej.: no puedo acceder al ERP" required /></label>
         <label>{lang === 'en' ? 'Description' : 'Descripción'}<textarea value={description} onChange={event => setDescription(event.target.value)} rows={4} /></label>
-        {error && <p className="login-error">{error}</p>}
-        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? (lang === 'en' ? 'DeepSeek classifying…' : 'DeepSeek clasificando…') : (lang === 'en' ? 'Classify and create' : 'Clasificar y crear')}</button><button type="button" onClick={onClose}>{lang === 'en' ? 'Cancel' : 'Cancelar'}</button></div>
-        <small className="fine">Motor: API de DeepSeek · clave y modelo en «Motor».</small>
+        {error && <p role="alert" className="login-error">{error}</p>}
+        <div className="modal-actions"><button className="primary" type="submit" disabled={busy}>{busy ? (lang === 'en' ? 'Classifying…' : 'Clasificando…') : (lang === 'en' ? 'Classify and create' : 'Clasificar y crear')}</button><button type="button" onClick={onClose}>{lang === 'en' ? 'Cancel' : 'Cancelar'}</button></div>
+        <small className="fine">{showcase ? 'Simulación de IT. Usa datos de ejemplo.' : 'Motor DeepSeek · clave y modelo en «Motor».'}</small>
       </form>
-    </div>
+    </Layer>
   );
 }
 
 type EngineInfo = { engine: string; configured: boolean; source: string; model: string; visionModel?: string | null; baseUrl: string; envKey?: boolean; storedKey?: boolean };
 
 function EnginePanel({ onClose }: { onClose: () => void }) {
+  if (showcase) return <Layer label="Motor" className="modal-scrim" onClose={onClose}>
+    <section className="modal"><p className="kicker"><Icon name="chip"/>Demo</p>
+      <h2>Motor simulado</h2><p>Los casos, el chat y la agenda usan respuestas de ejemplo. No necesitas configurar una clave de API.</p>
+      <button onClick={onClose}>Cerrar</button>
+    </section>
+  </Layer>;
+  return <ConnectedEngine onClose={onClose}/>;
+}
+
+function ConnectedEngine({ onClose }: { onClose: () => void }) {
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('deepseek-chat');
   const [info, setInfo] = useState<EngineInfo | null>(null);
@@ -1258,7 +1466,7 @@ function EnginePanel({ onClose }: { onClose: () => void }) {
   }
   const sourceLabel = info?.source === 'env' ? 'variable de entorno DEEPSEEK_API_KEY' : info?.source === 'file' ? 'clave guardada cifrada en este equipo' : 'sin clave';
   return (
-    <div className="modal-scrim" onClick={onClose}>
+    <Layer className="modal-scrim" label="Motor" onClose={onClose}>
       <form className="modal" onClick={event => event.stopPropagation()} onSubmit={event => { event.preventDefault(); void save(); }}>
         <p className="kicker">Motor · DeepSeek API</p>
         <h2>Conectar DeepSeek</h2>
@@ -1267,13 +1475,13 @@ function EnginePanel({ onClose }: { onClose: () => void }) {
         <label>API key<input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} placeholder={info?.configured ? 'Déjala vacía para conservar la actual' : 'sk-…'} autoComplete="off" /></label>
         <label>Modelo<input value={model} onChange={event => setModel(event.target.value)} placeholder="deepseek-chat" /></label>
         {message && <p className="fine">{message}</p>}
-        {error && <p className="login-error">{error}</p>}
+        {error && <p role="alert" className="login-error">{error}</p>}
         <div className="modal-actions">
           <button className="primary" type="submit" disabled={busy}>{busy ? '…' : 'Guardar'}</button>
           <button type="button" onClick={() => void test()} disabled={busy}>Probar conexión</button>
           <button type="button" onClick={onClose}>Cerrar</button>
         </div>
       </form>
-    </div>
+    </Layer>
   );
 }

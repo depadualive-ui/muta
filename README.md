@@ -1,4 +1,4 @@
-# Muta
+# Muta · Islas
 
 **Un caso de estudio de IA y agentes: dos agentes, una frontera clara y una decisión humana.**
 
@@ -11,6 +11,22 @@ Muta es una webapp para delegar trabajo recurrente. `Mut` es el agente de la emp
 > La demo pública usa una API simulada con datos ficticios para que cualquiera pueda probar el flujo sin Gmail, sin claves y sin GPU. El código del servidor real y la integración local también están en este repositorio.
 
 ![Muta · demo de empresa](docs/screenshots/muta-demo.png)
+
+## Web y demo de Islas
+
+La carpeta [web](web/) contiene el sitio estático de [Substanze.ai](https://substanze.ai/). Abre [index.html](web/index.html) en un navegador y pulsa **Música** para escuchar «Baile en las islas». La portada genera la música con Web Audio y la pausa al abrir la película.
+
+La aplicación y la demo comparten los componentes de [src](src/). Para probar la demo con datos ficticios, usa Node.js 22 o superior y pnpm 9.15.9 desde la raíz del repositorio.
+
+~~~sh
+pnpm install --frozen-lockfile
+pnpm run build:demo
+pnpm run preview:demo
+~~~
+
+Abre [Mut para empresas](http://127.0.0.1:4711/?demo=company) o [Tuki personal](http://127.0.0.1:4711/?demo=personal). Para generar el HTML sin conexión ejecuta `pnpm run build:portable`.
+
+Los despliegues son independientes. Publica el contenido de `web/` en el sitio principal y el de `demo-pages/` en la demo de Cloudflare Pages. La API simulada se encuentra en [showcase](showcase/).
 
 ## Qué demuestra
 

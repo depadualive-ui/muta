@@ -1050,7 +1050,7 @@ function serve(req, res, url) {
     return res.end('Not found');
   }
 
-  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+  const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
   res.writeHead(200, {
     'Content-Type': types[path.extname(file)] || 'application/octet-stream',
     'X-Content-Type-Options': 'nosniff',

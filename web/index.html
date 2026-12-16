@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muta — IA local para tu empresa y para ti | Substanze.ai</title>
+  <meta name="description" content="Conoce a Mut y Tuki. Dos agentes de IA local que separan el trabajo de la empresa y tu vida personal. Explora el prototipo de Antonio de Padua.">
+  <link rel="canonical" href="https://substanze.ai/">
+  <meta name="theme-color" content="#e9f4f2">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:title" content="Muta — La IA prepara. Tú decides.">
+  <meta property="og:description" content="Mut trabaja para tu empresa. Tuki te ayuda en tu día a día. Descubre este prototipo de IA local.">
+  <meta property="og:image" content="https://substanze.ai/assets/islas/hero.webp">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/islas/hero.webp" as="image" fetchpriority="high">
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css?v=islas-motion2">
+  <script defer src="main.js?v=islas-swing1"></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="masthead">
+    <a class="brand" href="#inicio" aria-label="Substanze.ai"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 42 40" fill="#ff5c20"><path d="M3 18 12 3q1-2 4-2h22q3 0 1.6 2.5L35 11H19q-4 0-6 3.5L10 20H4q-2.4 0-1-2Z"/><path d="M39 22 30 37q-1 2-4 2H4q-3 0-1.6-2.5L7 29h16q4 0 6-3.5l3-5.5h6q2.4 0 1 2Z"/><path d="M9 26 15.1 16Q16.5 13.7 20 13.7H33l-6.1 10Q25.5 26 22 26z"/></svg><span>substanze<span>.ai</span></span></a>
+    <nav id="nav" aria-label="Principal">
+      <a href="#inicio" aria-current="location">Inicio</a>
+      <a href="#agentes">Agentes</a>
+      <a href="#caso-muta">El caso</a>
+      <a href="#video-muta">Vídeos</a>
+      <a href="#sobre-mi">Sobre mí</a>
+    </nav>
+    <div class="mast-actions">
+    
+    <a class="pill dark try" href="https://muta-demo.pages.dev/?demo=company" target="_blank" rel="noopener">Probar demo <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+    <button class="menu" aria-label="Menú" aria-expanded="false" aria-controls="nav"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button>
+    </div>
+  </header>
+  <main id="contenido" tabindex="-1">
+    <section class="hero" id="inicio" data-scene="0" aria-label="El mundo de Muta" aria-roledescription="carrusel">
+      <div class="landscape">
+        <div class="panorama">
+          <div class="world is-active">
+            <div class="terrain"><img class="key-art" src="assets/islas/hero.webp" width="1672" height="941" alt="Mut y Tuki sobre una isla flotante entre nubes y cascadas" fetchpriority="high">
+            <span class="light lens" style="--x:62.9%;--y:50.6%"></span><span class="light amber" style="--x:84.5%;--y:57.5%"></span>
+            <span class="light beacon" style="--x:54.1%;--y:14.2%"></span>
+            </div>
+            <button data-go="1" class="tag tag-mut" aria-label="Conocer a Mut"><i></i>Mut <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></button>
+            <button data-go="2" class="tag tag-tuki" aria-label="Conocer a Tuki"><i></i>Tuki <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></button>
+          </div>
+          <div class="world" inert>
+            <div class="terrain"><img class="key-art" src="assets/islas/mut.webp" alt="Mut analiza documentos desde su estación de trabajo" width="1672" height="941" fetchpriority="low">
+            <span class="light lens" style="--x:76.7%;--y:56.2%"></span>
+            <span class="light beacon" style="--x:72.4%;--y:16.5%"></span></div>
+          </div>
+          <div class="world" inert>
+            <div class="terrain"><img class="key-art" src="assets/islas/tuki.webp" alt="Tuki consulta su mapa al atardecer" width="1672" height="941" fetchpriority="low">
+            <span class="light sunset" style="--x:39.7%;--y:46%"></span></div>
+          </div>
+        </div>
+      </div>
+      <canvas class="wind" aria-hidden="true"></canvas>
+      <div class="headlines" aria-live="polite" aria-atomic="true">
+        <div class="headline is-active">
+          <p class="eyebrow"><span class="signal" aria-hidden="true"></span>Inteligencia artificial local</p>
+          <h1 class="word"><span class="spoken">Muta.</span><svg aria-hidden="true" focusable="false" viewBox="0 0 485 140"><path fill-rule="evenodd" transform="translate(0 0)" d="M3 121V20Q3 3 21 3H29Q42 3 48 17L72 72L96 17Q102 3 115 3H123Q141 3 141 20V121Q141 133 129 133H120Q109 133 109 121V58L88 107Q84 118 73 118H71Q60 118 56 107L35 58V121Q35 133 24 133H15Q3 133 3 121Z"/><path fill-rule="evenodd" transform="translate(146 0)" d="M3 48Q3 37 14 37H25Q36 37 36 48V91Q36 108 51 108Q69 108 69 87V48Q69 37 80 37H91Q102 37 102 48V122Q102 133 91 133H82Q71 133 71 123V118Q61 135 39 135Q3 135 3 96Z"/><path fill-rule="evenodd" transform="translate(253 0)" d="M16 20Q16 10 27 9L38 8Q49 7 49 18V37H66Q76 37 76 48V54Q76 64 66 64H49V92Q49 106 61 106H69Q78 106 78 116V122Q78 130 70 133Q62 135 52 135Q16 135 16 99V64H10Q1 64 1 54V47Q1 37 11 37H16Z"/><path fill-rule="evenodd" transform="translate(334 0)" d="M1 85C1 55 18 35 44 35Q66 35 76 51V48Q76 37 87 37H96Q107 37 107 48V122Q107 133 96 133H87Q76 133 76 122V119Q65 135 44 135C18 135 1 115 1 85ZM34 85C34 99 42 108 55 108C68 108 76 99 76 85C76 71 68 62 55 62C42 62 34 71 34 85Z"/><circle class="period" cx="467" cy="117" r="17"/></svg></h1>
+          <p class="slogan">La IA prepara. Tú decides.</p>
+          <p class="intro">Dos agentes con espacios separados. Mut trabaja para tu empresa y Tuki te ayuda en tu día a día.</p>
+          <div class="actions">
+            <a class="pill orange" href="#agentes">Explorar Muta <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+            <a class="pill film-btn" data-film="0" href="assets/islas/pelicula.mp4"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg> Ver película <span>01:30</span></a>
+          </div>
+        </div>
+        <div class="headline" inert">
+          <p class="eyebrow"><span class="signal" aria-hidden="true"></span>Agente de empresa</p>
+          <h2 class="word"><span class="spoken">Mut.</span><svg aria-hidden="true" focusable="false" viewBox="0 0 372 140"><path fill-rule="evenodd" transform="translate(0 0)" d="M3 121V20Q3 3 21 3H29Q42 3 48 17L72 72L96 17Q102 3 115 3H123Q141 3 141 20V121Q141 133 129 133H120Q109 133 109 121V58L88 107Q84 118 73 118H71Q60 118 56 107L35 58V121Q35 133 24 133H15Q3 133 3 121Z"/><path fill-rule="evenodd" transform="translate(146 0)" d="M3 48Q3 37 14 37H25Q36 37 36 48V91Q36 108 51 108Q69 108 69 87V48Q69 37 80 37H91Q102 37 102 48V122Q102 133 91 133H82Q71 133 71 123V118Q61 135 39 135Q3 135 3 96Z"/><path fill-rule="evenodd" transform="translate(253 0)" d="M16 20Q16 10 27 9L38 8Q49 7 49 18V37H66Q76 37 76 48V54Q76 64 66 64H49V92Q49 106 61 106H69Q78 106 78 116V122Q78 130 70 133Q62 135 52 135Q16 135 16 99V64H10Q1 64 1 54V47Q1 37 11 37H16Z"/><circle class="period" cx="354" cy="117" r="17"/></svg></h2>
+          <p class="slogan">Un caso listo para decidir.</p>
+          <p class="intro">Mut contrasta documentos, reúne las pruebas y te propone una solución. Tu equipo tiene la última palabra.</p>
+          <div class="actions">
+            <a class="pill orange" href="#caso-muta">Revisar el caso <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+            <a class="pill film-btn" data-film="3" href="assets/islas/empresa.mp4"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg> Ver vídeo <span>00:45</span></a>
+          </div>
+        </div>
+        <div class="headline" inert">
+          <p class="eyebrow"><span class="signal" aria-hidden="true"></span>Asistente personal</p>
+          <h2 class="word"><span class="spoken">Tuki.</span><svg aria-hidden="true" focusable="false" viewBox="0 0 400 140"><path fill-rule="evenodd" transform="translate(0 0)" d="M1 15Q1 3 13 3H104Q116 3 116 15V22Q116 34 104 34H76V121Q76 133 64 133H53Q41 133 41 121V34H13Q1 34 1 22Z"/><path fill-rule="evenodd" transform="translate(107 0)" d="M3 48Q3 37 14 37H25Q36 37 36 48V91Q36 108 51 108Q69 108 69 87V48Q69 37 80 37H91Q102 37 102 48V122Q102 133 91 133H82Q71 133 71 123V118Q61 135 39 135Q3 135 3 96Z"/><path fill-rule="evenodd" transform="translate(214 0)" d="M3 13Q3 2 14 2H25Q36 2 36 13V73L65 43Q71 37 78 37H93Q107 37 98 50L68 80L100 120Q108 133 95 133H78Q70 133 65 126L42 99L36 105V122Q36 133 25 133H14Q3 133 3 122Z"/><path fill-rule="evenodd" transform="translate(318 0)" d="M4 49Q4 38 15 38H26Q37 38 37 49V122Q37 133 26 133H15Q4 133 4 122ZM3 15A17.5 15.5 0 1 0 38 15A17.5 15.5 0 1 0 3 15Z"/><circle class="period" cx="382" cy="117" r="17"/></svg></h2>
+          <p class="slogan">Tu día, a tu manera.</p>
+          <p class="intro">Con tu permiso, Tuki revisa tu correo y tu agenda. Tu información personal queda fuera del alcance de Mut.</p>
+          <div class="actions">
+            <a class="pill orange" href="#tuki">Ver sus permisos <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></a>
+            <a class="pill film-btn" data-film="4" href="assets/islas/personal.mp4"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg> Ver vídeo <span>00:45</span></a>
+          </div>
+        </div>
+      </div>
+      <div class="scene-controls">
+        <div class="pager">
+          <button class="round" data-dir="-1" aria-label="Escena anterior"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12H4m7-7-7 7 7 7"/></svg></button>
+          <button class="round" data-dir="1" aria-label="Escena siguiente"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button>
+          <div class="meter" aria-hidden="true"><b>01</b><span><i></i></span>03</div>
+        </div>
+        <div class="ambience">
+          <button class="sound" aria-label="Música de las islas" title="Activar música" aria-pressed="false"><span aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><b>Música</b></button>
+          <button class="round motion" aria-label="Pausar animaciones" title="Pausar animaciones"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5v14m8-14v14" stroke-width="4"/></svg><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <section class="crew wrap block" id="agentes">
+      <div class="section-top" data-reveal>
+        <div>
+          <p class="eyebrow"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12C9 10.5 10 9 12 1c2 8 3 9.5 11 11-8 2-9 3-11 11C10 15 9 14 1 12Z" fill="currentColor" stroke="none"/></svg>Los agentes</p>
+          <h2>Dos mundos<span>.</span><br>Un solo Muta<span>.</span></h2>
+        </div>
+        <p>Mut y Tuki comparten interfaz. Cada uno tiene sus propios permisos, su memoria y las fuentes que puede consultar.</p>
+      </div>
+      <div class="portraits">
+        <article id="mut" class="portrait" data-reveal>
+          <img loading="lazy" src="assets/islas/desk.webp" width="832" height="466" alt="Mut en su espacio de trabajo">
+          <div class="portrait-copy">
+            <p class="eyebrow">Empresa</p><h3>Mut</h3><p>Prepara el trabajo de tu equipo.</p>
+          </div>
+          <button type="button" class="expand round" aria-label="Ver ficha de Mut" aria-expanded="false" aria-controls="details-mut"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+          <div id="details-mut" class="access" inert>
+            <h3>Mut</h3>
+            <p>Recibe solicitudes, identifica al equipo responsable y prepara un expediente con las fuentes, el procedimiento y una propuesta.</p>
+            <p><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 12 5 5 11-11"/></svg>Documentos y reglas de la empresa</p>
+            <p><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg>Correo y agenda personales</p>
+            <a href="assets/islas/empresa.mp4" class="small-link" data-film="3"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg> Ver a Mut en acción</a>
+          </div>
+        </article>
+        <article id="tuki" class="portrait" data-reveal>
+          <img loading="lazy" src="assets/islas/notes.webp" width="832" height="466" alt="Tuki en su espacio de trabajo">
+          <div class="portrait-copy">
+            <p class="eyebrow">Personal</p><h3>Tuki</h3><p>Organiza tu día contigo.</p>
+          </div>
+          <button type="button" class="expand round" aria-label="Ver ficha de Tuki" aria-expanded="false" aria-controls="details-tuki"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></button>
+          <div id="details-tuki" class="access" inert>
+            <h3>Tuki</h3>
+            <p>Resume los correos pendientes, revisa tus reuniones y te recuerda compromisos. Puedes vincular y desvincular tu cuenta de Google cuando quieras.</p>
+            <p><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 12 5 5 11-11"/></svg>Solo el correo y la agenda que autorices</p>
+            <p><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg>Expedientes y encargos de Mut</p>
+            <a href="assets/islas/personal.mp4" class="small-link" data-film="4"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg> Ver a Tuki en acción</a>
+          </div>
+        </article>
+      </div>
+    </section>
+    <section class="example" id="caso-muta">
+      <div class="wrap block">
+        <div class="copy" data-reveal>
+          <p class="eyebrow"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12C9 10.5 10 9 12 1c2 8 3 9.5 11 11-8 2-9 3-11 11C10 15 9 14 1 12Z" fill="currentColor" stroke="none"/></svg>El caso de la nómina</p>
+          <h2>Faltan cuatro<br>horas<span>.</span></h2>
+          <p id="encargo-nomina">En el cierre de septiembre, Mut detecta cuatro horas extra que figuran en el registro de jornada y faltan en la nómina. Te toca revisar las pruebas y decidir.</p>
+          <a class="small-link" href="muta-caso.html">Leer el caso técnico <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+        </div>
+        <article class="dossier" data-reveal aria-labelledby="dossier-title">
+          <div class="paper-top"><img loading="lazy" width="48" height="48" src="assets/islas/desk.webp" alt=""><div><h3 id="dossier-title">Propuesta de Mut</h3><p>Nómina de septiembre</p></div><small>Simulación</small></div>
+          <div id="evidencia-nomina">
+            <details><summary><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></svg>Borrador de nómina <b>0 h</b><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary><p>El borrador solo incluye la jornada ordinaria de septiembre.</p></details>
+            <details><summary><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h9l5 5v13H5zM14 3v6h5M9 13h6m-6 4h4"/></svg>Registro de jornada <b>4 h</b><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></summary><p>El registro del mismo periodo recoge cuatro horas por encima de la jornada ordinaria.</p></details>
+          </div>
+          <div id="decision-nomina">
+            <div class="case-result" aria-live="polite"><strong>Incluir 4 horas extra</strong><p>Pendiente de tu decisión.</p></div>
+            <div class="choices"><button class="pill dark" data-choice="0">Aprobar <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 12 5 5 11-11"/></svg></button><button class="pill" data-choice="1">Pedir revisión</button><button class="pill" data-choice="2">Descartar</button></div>
+            <button type="button" class="reset small-link" hidden><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1.2 7M3 4v6h6"/></svg> Volver a probar</button>
+          </div>
+          <a class="comparison" data-film="5" href="assets/islas/nomina.mp4"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg> Ver la comparación <span>00:05</span></a>
+        </article>
+      </div>
+    </section>
+    <section class="cinema" id="video-muta">
+      <div class="wrap block" id="capitulos">
+        <div data-reveal><p class="eyebrow"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12C9 10.5 10 9 12 1c2 8 3 9.5 11 11-8 2-9 3-11 11C10 15 9 14 1 12Z" fill="currentColor" stroke="none"/></svg>La película y los capítulos</p>
+        <h2>Muta en pantalla<span>.</span></h2></div>
+        <div class="screening" data-reveal>
+          <a class="feature" data-film="0" href="assets/islas/pelicula.mp4" id="video-principal">
+            <img src="assets/islas/hero.webp" alt="" width="1672" height="941" loading="lazy">
+            <span class="play-icon"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg></span>
+            <span class="caption"><strong>Muta en 90 segundos</strong><span>01:30</span></span>
+          </a>
+          <div class="playlist">
+            <a data-film="1" href="assets/islas/espacios.mp4" class="item" id="capitulo-separacion">
+              <img loading="lazy" src="assets/islas/night.webp" alt="" width="132" height="84"><span><strong>Dos mundos separados</strong><small>Los permisos de cada agente</small></span><time>01:00</time><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg>
+            </a>
+            <a data-film="2" href="assets/islas/sistema.mp4" class="item" id="capitulo-muta">
+              <img loading="lazy" src="assets/islas/check.webp" alt="" width="132" height="84"><span><strong>El sistema</strong><small>Texto y visión en local</small></span><time>00:45</time><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg>
+            </a>
+            <a data-film="3" href="assets/islas/empresa.mp4" class="item" id="capitulo-mut">
+              <img loading="lazy" src="assets/islas/desk.webp" alt="" width="132" height="84"><span><strong>Mut y la empresa</strong><small>De la solicitud al expediente</small></span><time>00:45</time><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg>
+            </a>
+            <a data-film="4" href="assets/islas/personal.mp4" class="item" id="capitulo-tuki">
+              <img loading="lazy" src="assets/islas/notes.webp" alt="" width="132" height="84"><span><strong>Un día con Tuki</strong><small>Correo, agenda y permisos</small></span><time>00:45</time><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4.7a1 1 0 0 1 1.53-.85l11.5 7.3a1 1 0 0 1 0 1.7l-11.5 7.3A1 1 0 0 1 7 19Z" fill="currentColor" stroke="none"/></svg>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="sobre-mi" class="about wrap block">
+      <div data-reveal>
+        <p class="eyebrow"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12C9 10.5 10 9 12 1c2 8 3 9.5 11 11-8 2-9 3-11 11C10 15 9 14 1 12Z" fill="currentColor" stroke="none"/></svg>Sobre mí</p>
+        <h2>Antonio<br>de Padua<span>.</span></h2>
+        <p>Diseño interfaces y desarrollo software con modelos de IA locales. En Muta exploro cómo delegar trabajo sin perder de vista quién decide y con qué información.</p>
+        <div class="actions">
+          <a href="muta-caso.html" class="pill dark">Cómo construí Muta <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+          <a class="small-link" href="https://github.com/depadualive-ui/muta" target="_blank" rel="noopener"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 1.2a11 11 0 0 0-3.5 21.43c.55.1.76-.24.76-.53v-2.06c-3.06.67-3.7-1.29-3.7-1.29-.5-1.26-1.22-1.6-1.22-1.6-.99-.67.08-.66.08-.66 1.1.08 1.68 1.13 1.68 1.13.98 1.67 2.56 1.19 3.19.91.1-.71.38-1.19.69-1.47-2.44-.28-5.01-1.22-5.01-5.45 0-1.2.43-2.18 1.13-2.95-.11-.28-.49-1.4.11-2.92 0 0 .92-.3 3.03 1.13a10.5 10.5 0 0 1 5.52 0c2.1-1.43 3.03-1.13 3.03-1.13.6 1.52.22 2.64.11 2.92.71.77 1.13 1.75 1.13 2.95 0 4.24-2.58 5.17-5.03 5.44.4.35.75 1.02.75 2.06v3c0 .3.2.64.76.53A11 11 0 0 0 12 1.2Z"/></svg> GitHub</a>
+        </div>
+      </div>
+      <div class="spec" data-reveal>
+        <p class="eyebrow">Muta · Ficha técnica</p>
+        <dl><div><dt>Estado</dt><dd>Prototipo funcional</dd></div><div><dt>Texto</dt><dd>Qwen 3.5 9B</dd></div><div><dt>Visión</dt><dd>Qwen2.5-VL 7B</dd></div><div><dt>Hardware de desarrollo</dt><dd>RTX 4060 · 8 GB</dd></div></dl>
+        <a class="small-link" href="muta-case.html" lang="en">Read the case study in English <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      </div>
+    </section>
+    <section class="invitation" id="demo">
+      <div class="wrap block" data-reveal>
+        <h2>Ahora<br>te toca a ti<span>.</span></h2>
+        <p>Explora Muta con datos ficticios. La demo pública usa una API simulada. Los modelos reales se ejecutan en el prototipo local.</p>
+        <a class="pill orange" href="https://muta-demo.pages.dev/?demo=company" target="_blank" rel="noopener">Probar demo <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      </div>
+    </section>
+  </main>
+  <footer id="contacto" class="footer">
+    <div class="wrap">
+      <div class="foot-top"><a class="brand" href="index.html#inicio"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 42 40" fill="#ff5c20"><path d="M3 18 12 3q1-2 4-2h22q3 0 1.6 2.5L35 11H19q-4 0-6 3.5L10 20H4q-2.4 0-1-2Z"/><path d="M39 22 30 37q-1 2-4 2H4q-3 0-1.6-2.5L7 29h16q4 0 6-3.5l3-5.5h6q2.4 0 1 2Z"/><path d="M9 26 15.1 16Q16.5 13.7 20 13.7H33l-6.1 10Q25.5 26 22 26z"/></svg><span>substanze<span>.ai</span></span></a>
+      <a href="mailto:substanze@substanze.ai">substanze@substanze.ai <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      <a href="mailto:depadua.live@gmail.com">depadua.live@gmail.com <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      <a href="https://github.com/depadualive-ui/muta" target="_blank" rel="noopener">GitHub <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      <a href="https://www.linkedin.com/in/antonio-de-padua-a51076426" target="_blank" rel="me noopener">LinkedIn <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a></div>
+      <div class="legal-links">
+        <a href="legal.html#proyecto">Portfolio personal</a><a href="legal.html#privacidad">Privacidad por diseño</a><a href="legal.html#ia">Transparencia IA</a><a href="legal.html#europa">Sin seguimiento</a><a href="legal.html#terminos">Términos v1.1</a>
+      </div>
+      <div class="credits"><span>© 2026 Substanze.ai</span><span>Autodeclaraciones del portfolio sin certificación oficial.</span></div>
+    </div>
+  </footer>
+  <dialog class="player" aria-labelledby="film-title">
+    <div class="film-header"><h2 id="film-title">Muta en 90 segundos</h2><button class="round" aria-label="Cerrar vídeo" autofocus><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button></div>
+    <video controls playsinline preload="none" width="1280" height="720"></video>
+    <div class="film-footer"><a href="assets/islas/pelicula.mp4" target="_blank" rel="noopener">Abrir MP4 <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a><button type="button">Siguiente vídeo <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h17M13 5l7 7-7 7"/></svg></button></div>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en" data-type="software">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Muta: the AI prepares, the person decides | Substanze.ai</title>
+  <meta name="description" content="Muta case study: two local agents, Mut for the company and Tuki for the person, with a clear boundary and a human decision at the end.">
+  <meta name="theme-color" content="#edf8f7">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:title" content="Muta: the AI prepares, the person decides">
+  <meta property="og:description" content="Two agents, one boundary and a small infrastructure. A Muta case study.">
+  <meta property="og:url" content="https://substanze.ai/muta-case">
+  <link rel="canonical" href="https://substanze.ai/muta-case">
+  <link rel="alternate" hreflang="es" href="https://substanze.ai/muta-caso.html">
+  <link rel="alternate" hreflang="en" href="https://substanze.ai/muta-case.html">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css?v=islas-motion2">
+  <meta property="og:image" content="https://substanze.ai/assets/islas/mut.webp">
+  <script defer src="main.js?v=islas-motion2"></script>
+</head>
+<body class="reading">
+  <a class="skip" href="#contenido">Skip to content</a>
+  <header class="masthead">
+    <a class="brand" href="index.html#inicio" aria-label="Substanze.ai"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 42 40" fill="#ff5c20"><path d="M3 18 12 3q1-2 4-2h22q3 0 1.6 2.5L35 11H19q-4 0-6 3.5L10 20H4q-2.4 0-1-2Z"/><path d="M39 22 30 37q-1 2-4 2H4q-3 0-1.6-2.5L7 29h16q4 0 6-3.5l3-5.5h6q2.4 0 1 2Z"/><path d="M9 26 15.1 16Q16.5 13.7 20 13.7H33l-6.1 10Q25.5 26 22 26z"/></svg><span>substanze<span>.ai</span></span></a>
+    <nav id="nav" aria-label="Main">
+      <a href="index.html#inicio">Home</a>
+      <a href="index.html#agentes">Agents</a>
+      <a href="index.html#caso-muta">Example</a>
+      <a href="index.html#video-muta">Films</a>
+      <a href="index.html#sobre-mi">About me</a>
+    </nav>
+    <div class="mast-actions">
+    <a class="lang" lang="es" href="muta-caso.html">ES</a>
+    <a class="pill dark try" href="https://muta-demo.pages.dev/?demo=company" target="_blank" rel="noopener">Try demo <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+    <button class="menu" aria-label="Menu" aria-expanded="false" aria-controls="nav"><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg><svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14m0-14L5 19"/></svg></button>
+    </div>
+  </header>
+  <div class="progress" aria-hidden="true"></div>
+  <main id="contenido" tabindex="-1">
+    <article class="muta-essay">
+      <header class="muta-essay__hero">
+        <div class="muta-wrap">
+          <p class="muta-step-label">Case study · Muta</p>
+          <h1>The AI prepares.<br><em>The person decides.</em></h1>
+          <p class="muta-essay__lede">Two agents, one boundary and a small infrastructure. This is how I am building Muta.</p>
+          <p class="muta-essay__byline">Antonio José de Padua Pérez · AI developer · 2026</p>
+        </div>
+      </header>
+
+      <div class="muta-wrap muta-essay__body">
+        <p class="muta-essay__lead">I am Antonio José de Padua Pérez, an AI developer. For the past two years I have worked daily with models across the spectrum: frontier models, small models that run locally, reasoning models and low-cost alternatives.</p>
+
+        <p>That experience has taught me something: the model matters, but the system around it matters more. Context, tools, evaluation and boundaries determine whether an agent is useful for real work or only impressive in a demo.</p>
+
+        <h2>Two agents, one boundary</h2>
+        <p>Muta is not a chatbot with a different name. It is a workspace where AI prepares the work and people make the decisions. Two agents live inside it, with a deliberate separation.</p>
+
+        <h3>Mut: the company</h3>
+        <p>Mut is the company agent. It receives requests from different departments, gathers evidence and prepares the case. It might be a customer who has not received invoices from previous periods and needs them for tax reasons, or an HR issue that detects four hours of overtime and proposes a correction.</p>
+        <p>The proposal reaches the responsible person's <strong>Desk</strong>. Nothing moves forward without their review and approval. That pause is not a design detail: it is the product.</p>
+
+        <h3>Tuki: the person</h3>
+        <p>Tuki is the personal assistant. With permission, it follows your email and meetings, prepares the daily briefing, detects commitments and proposes next steps. It stores knowledge persistently so it can advise with better judgement.</p>
+        <p>It shares Muta with Mut, but not its data. The company does not see the employee's personal life; the employee does not see the company's infrastructure.</p>
+
+        <blockquote>
+          <p>The separation is not a technical limitation. It is the condition that makes trust possible.</p>
+        </blockquote>
+
+        <h2>Why local</h2>
+        <p>I chose local execution for three reasons. The first is <strong>privacy</strong>: data does not leave the machine. The second is <strong>cost</strong>: I do not need a huge infrastructure to show that a mid-sized company can adopt AI without an impossible bill. The third is <strong>learning</strong>: a small infrastructure forced me to care about small models and efficient system design.</p>
+        <p>My development machine is a PC with 32 GB of RAM and an RTX 4060 with 8 GB. With that I can run a pilot, measure latency and validate the flow. I do not confuse that with production: 250 employees require SSO, audit, queues and a GPU pool.</p>
+        <p>Local privacy reduces data exposure, but it does not replace a complete security layer. Taking Muta to a large company requires access control, encryption, traceability and real user management.</p>
+
+        <h2>Two models, not one for everything</h2>
+        <p>Muta currently uses two models on demand:</p>
+        <ul>
+          <li><strong>Qwen 3.5 9B</strong> for text, classification, conversation and drafting.</li>
+          <li><strong>Qwen2.5-VL 7B</strong> for vision, documents and images.</li>
+        </ul>
+        <p>I do not need one giant model for everything. I need the right model for each task, running close to the data, with a human decision at the end.</p>
+
+        <h2>What 250 employees would require</h2>
+        <p>The current app is a local prototype per device. For a company of 250 people, an RTX 4060 and two models on a single machine are not enough. It would need corporate authentication, an inference queue, replicas of Qwen 9B, separate vision capacity and a real load test.</p>
+        <p>The two models remain valid. What changes is scale: two model families are not two servers. For production I would propose vLLM, 24 GB or larger GPUs and a multi-user application layer.</p>
+
+        <h2>The principle</h2>
+        <p>It is not AI that replaces the team. It is AI that prepares the work so the team can decide better.</p>
+        <p>That is Muta: a clear boundary between company and person, a small infrastructure for learning, and a human decision at the end.</p>
+
+        <div class="muta-essay__cta">
+          <p class="muta-step-label">The demo</p>
+          <h2>The AI prepares.<br>You decide.</h2>
+          <p>The public demo uses fictional data and a simulated API. The local app is what runs the real models.</p>
+          <div class="muta-actions">
+            <a class="muta-link muta-link--primary" href="https://muta-demo.pages.dev/?demo=company" target="_blank" rel="noopener">Open the demo <span aria-hidden="true">↗</span></a>
+            <a class="muta-link muta-link--quiet repo-cta" href="https://github.com/depadualive-ui/muta" target="_blank" rel="noopener">View code <span aria-hidden="true">↗</span></a>
+            <a class="muta-link muta-link--quiet" href="muta-caso.html" lang="es">Leer en español <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+      </div>
+    </article>
+    <section class="muta-essay__back" aria-label="Back to the main page">
+      <div class="muta-wrap">
+        <p>This case is part of <strong>substanze.ai</strong>.</p>
+        <a class="muta-link muta-link--primary" href="index.html">Back to the main page <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+  </main>
+  <footer id="contacto" class="footer">
+    <div class="wrap">
+      <div class="foot-top"><a class="brand" href="index.html#inicio"><svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 42 40" fill="#ff5c20"><path d="M3 18 12 3q1-2 4-2h22q3 0 1.6 2.5L35 11H19q-4 0-6 3.5L10 20H4q-2.4 0-1-2Z"/><path d="M39 22 30 37q-1 2-4 2H4q-3 0-1.6-2.5L7 29h16q4 0 6-3.5l3-5.5h6q2.4 0 1 2Z"/><path d="M9 26 15.1 16Q16.5 13.7 20 13.7H33l-6.1 10Q25.5 26 22 26z"/></svg><span>substanze<span>.ai</span></span></a>
+      <a href="mailto:substanze@substanze.ai">substanze@substanze.ai <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      <a href="mailto:depadua.live@gmail.com">depadua.live@gmail.com <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      <a href="https://github.com/depadualive-ui/muta" target="_blank" rel="noopener">GitHub <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+      <a href="https://www.linkedin.com/in/antonio-de-padua-a51076426" target="_blank" rel="me noopener">LinkedIn <svg class="icon " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a></div>
+      <div class="legal-links">
+        <a href="legal.html#proyecto">Portfolio personal</a><a href="legal.html#privacidad">Privacidad por diseño</a><a href="legal.html#ia">Transparencia IA</a><a href="legal.html#europa">Sin seguimiento</a><a href="legal.html#terminos">Términos v1.1</a>
+      </div>
+      <div class="credits"><span>© 2026 Substanze.ai</span><span>These statements are not official certifications.</span></div>
+    </div>
+  </footer>
+</body>
+</html>
